@@ -124,6 +124,7 @@ export function CheckoutContent() {
   const [shippingQuote, setShippingQuote] = useState<ShippingQuoteResponse | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [warehouseModal, setWarehouseModal] = useState<string | null>(null);
   const quoteRequestId = useRef(0);
 
   useEffect(() => {
@@ -283,12 +284,23 @@ export function CheckoutContent() {
           });
           if (quoteRequestId.current !== requestId) return;
           setShippingQuote(quote);
+          setWarehouseModal(null);
         } catch (e) {
           if (quoteRequestId.current !== requestId) return;
           setShippingQuote(null);
-          setQuoteError(
-            e instanceof Error ? e.message : "No se pudo cotizar el envío.",
-          );
+          const message =
+            e instanceof Error ? e.message : "No se pudo cotizar el envío.";
+          const code =
+            e && typeof e === "object" && "code" in e
+              ? String((e as { code?: string }).code || "")
+              : "";
+          if (code === "NO_DISPATCHABLE_WAREHOUSE") {
+            setWarehouseModal(message);
+            setQuoteError(message);
+          } else {
+            setWarehouseModal(null);
+            setQuoteError(message);
+          }
         } finally {
           if (quoteRequestId.current === requestId) setQuoting(false);
         }
@@ -354,9 +366,19 @@ export function CheckoutContent() {
       // Keep cart until APPROVED on /checkout/result (webhook is source of truth).
       redirectToWompiCheckout(checkout);
     } catch (e) {
-      setPaymentError(
-        e instanceof Error ? e.message : "No se pudo iniciar el pago con Wompi.",
-      );
+      const message =
+        e instanceof Error ? e.message : "No se pudo iniciar el pago con Wompi.";
+      const code =
+        e && typeof e === "object" && "code" in e
+          ? String((e as { code?: string }).code || "")
+          : "";
+      if (code === "NO_DISPATCHABLE_WAREHOUSE") {
+        setWarehouseModal(message);
+        setQuoteError(message);
+        setShippingQuote(null);
+      } else {
+        setPaymentError(message);
+      }
       setSubmitting(false);
     }
   }, [
@@ -622,6 +644,22 @@ export function CheckoutContent() {
           </div>
         </aside>
       </div>
+
+      {warehouseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+            <h2 className="text-lg font-semibold text-slate-900">Estamos revisando tu pedido</h2>
+            <p className="mt-2 text-sm text-slate-600">{warehouseModal}</p>
+            <button
+              type="button"
+              onClick={() => setWarehouseModal(null)}
+              className="mt-5 w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand/90"
+            >
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

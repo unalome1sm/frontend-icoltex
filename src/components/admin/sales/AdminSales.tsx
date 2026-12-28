@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { OrderDetailDrawer } from './detail/OrderDetailDrawer';
 import {
+  cancelOrderDispatch,
   downloadOrdersExport,
   fetchAdminOrderDetail,
   fetchAdminOrders,
@@ -27,9 +28,17 @@ const EMPTY_COUNTS: Record<SalesTab, number> = {
   canceled: 0,
 };
 
-export function AdminSales() {
-  const [period, setPeriod] = useState<SalesPeriod>('30d');
-  const [tab, setTab] = useState<SalesTab>('all');
+export function AdminSales({
+  initialPeriod = '30d',
+  initialTab = 'all',
+  initialOrder,
+}: {
+  initialPeriod?: SalesPeriod;
+  initialTab?: SalesTab;
+  initialOrder?: string;
+}) {
+  const [period, setPeriod] = useState<SalesPeriod>(initialPeriod);
+  const [tab, setTab] = useState<SalesTab>(initialTab);
   const [q, setQ] = useState('');
   const [qDebounced, setQDebounced] = useState('');
   const [ciudad, setCiudad] = useState('');
@@ -39,10 +48,12 @@ export function AdminSales() {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  const [selectedRef, setSelectedRef] = useState<string | null>(null);
+  const [selectedRef, setSelectedRef] = useState<string | null>(initialOrder ?? null);
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [advancing, setAdvancing] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
 
   useEffect(() => {
     const id = window.setTimeout(() => setQDebounced(q), 300);
@@ -81,6 +92,7 @@ export function AdminSales() {
     }
     let cancelled = false;
     setDetailLoading(true);
+    setCancelError('');
     void fetchAdminOrderDetail(selectedRef)
       .then((d) => {
         if (!cancelled) setDetail(d);
@@ -136,6 +148,7 @@ export function AdminSales() {
     if (!selectedRef) return;
     setAdvancing(true);
     setError('');
+    setCancelError('');
     try {
       const updated = await patchOrderFulfillment(selectedRef, status);
       setDetail(updated);
@@ -144,6 +157,21 @@ export function AdminSales() {
       setError(err instanceof Error ? err.message : 'Error al actualizar estado');
     } finally {
       setAdvancing(false);
+    }
+  }
+
+  async function handleCancelDispatch() {
+    if (!selectedRef) return;
+    setCanceling(true);
+    setCancelError('');
+    try {
+      const updated = await cancelOrderDispatch(selectedRef);
+      setDetail(updated);
+      await loadList();
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'No se pudo anular la guía');
+    } finally {
+      setCanceling(false);
     }
   }
 
@@ -192,8 +220,14 @@ export function AdminSales() {
             detail={detail}
             loading={detailLoading}
             advancing={advancing}
-            onClose={() => setSelectedRef(null)}
+            canceling={canceling}
+            cancelError={cancelError}
+            onClose={() => {
+              setSelectedRef(null);
+              setCancelError('');
+            }}
             onAdvance={(s) => void handleAdvance(s)}
+            onCancelDispatch={() => void handleCancelDispatch()}
           />
         )}
       </div>

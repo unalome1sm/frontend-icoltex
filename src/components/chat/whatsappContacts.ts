@@ -5,21 +5,17 @@ export type WhatsAppContact = {
   message: string;
 };
 
-/** Update these phones/labels when the business confirms both lines. */
 export const WHATSAPP_CONTACTS: readonly WhatsAppContact[] = [
   {
     id: "sales",
     label: "Ventas",
-    phone: "573138718187",
+    phone: "573105623113",
     message: "Hola, quiero información sobre productos Icoltex.",
   },
-  
-   /* Add the support phone number when the business confirms it.
-   */
   {
     id: "support",
     label: "Soporte",
-    phone: "57XXXXXXXXXX",
+    phone: "573208564350",
     message: "Hola, necesito ayuda con mi pedido.",
   },
 ];

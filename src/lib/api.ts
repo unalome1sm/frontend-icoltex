@@ -59,7 +59,11 @@ export async function apiFetch<T = unknown>(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || data?.message || `Error ${res.status}`);
+    const err = new Error(data?.error || data?.message || `Error ${res.status}`) as Error & {
+      code?: string;
+    };
+    if (typeof data?.code === 'string') err.code = data.code;
+    throw err;
   }
   return data as T;
 }

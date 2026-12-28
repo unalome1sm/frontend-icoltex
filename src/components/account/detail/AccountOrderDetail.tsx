@@ -79,6 +79,12 @@ export function AccountOrderDetail({ reference }: { reference: string }) {
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <OrderStatusStepper status={order.uiStatus} />
+        {(order.tccRemesa || order.tccLastStatusLabel) && (
+          <div className="mt-4 text-sm text-slate-600">
+            {order.tccRemesa && <p>Guía TCC: {order.tccRemesa}</p>}
+            {order.tccLastStatusLabel && <p>Estado del envío: {order.tccLastStatusLabel}</p>}
+          </div>
+        )}
         <ul className="mt-5 space-y-3">
           {order.items.map((item) => {
             const src = item.imageUrl ? getImageDisplayUrl(item.imageUrl) : '';

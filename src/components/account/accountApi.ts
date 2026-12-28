@@ -31,6 +31,8 @@ export type AccountOrderDetail = AccountOrderSummary & {
   subtotalPesos: number;
   ivaPesos: number;
   shippingCostPesos: number;
+  tccRemesa?: string;
+  tccLastStatusLabel?: string;
   shipping: {
     departamento: string;
     ciudad: string;

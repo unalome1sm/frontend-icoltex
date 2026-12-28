@@ -75,6 +75,14 @@ export type AdminOrderDetail = {
   totalMeters: number;
   nextFulfillmentStatus: FulfillmentStatus | null;
   nextFulfillmentLabel: string | null;
+  tccRemesa?: string;
+  tccDispatchStatus?: string;
+  tccDispatchError?: string;
+  originWarehouse?: string;
+  originWarehouseName?: string;
+  tccLastStatusCode?: string;
+  tccLastStatusLabel?: string;
+  tccNovedad?: { codigo?: string; descripcion?: string; fecha?: string };
 };
 
 export type AdminOrdersListResponse = {
@@ -127,6 +135,33 @@ export async function patchOrderFulfillment(
     `/api/admin/orders/${encodeURIComponent(reference)}/fulfillment`,
     { method: 'PATCH', body: { status } }
   );
+}
+
+export async function cancelOrderDispatch(
+  reference: string
+): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(
+    `/api/admin/orders/${encodeURIComponent(reference)}/anular-guia`,
+    { method: 'POST' }
+  );
+}
+
+export async function downloadOrderLabel(reference: string): Promise<void> {
+  const url = getApiUrl(`/api/admin/orders/${encodeURIComponent(reference)}/rotulo`);
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(
+      (data as { error?: string }).error || `Error ${res.status} al obtener el rótulo`
+    );
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  window.open(objectUrl, '_blank', 'noopener,noreferrer');
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
 export async function downloadOrdersExport(params: SalesListParams): Promise<void> {

@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AdminCatalogGroupThumbnail } from '@/components/admin/catalog';
 import {
+  downloadOrderLabel,
   UI_STATUS_CLASS,
   UI_STATUS_LABEL,
   type AdminOrderDetail,
@@ -45,15 +47,31 @@ export function OrderDetailDrawer({
   detail,
   loading,
   advancing,
+  canceling,
+  cancelError,
   onClose,
   onAdvance,
+  onCancelDispatch,
 }: {
   detail: AdminOrderDetail | null;
   loading: boolean;
   advancing: boolean;
+  canceling: boolean;
+  cancelError: string;
   onClose: () => void;
   onAdvance: (status: FulfillmentStatus) => void;
+  onCancelDispatch: () => void;
 }) {
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  useEffect(() => {
+    setPrintError('');
+    setPrinting(false);
+    setConfirmCancel(false);
+  }, [detail?.reference, detail?.tccRemesa, detail?.fulfillmentStatus]);
+
   if (!detail && !loading) return null;
 
   const customerName = detail
@@ -189,6 +207,88 @@ export function OrderDetailDrawer({
             <p className="text-sm text-slate-700">{address || '—'}</p>
             {detail.shipping.notas && (
               <p className="mt-1 text-xs text-slate-500">{detail.shipping.notas}</p>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Despacho TCC
+            </h3>
+            <p className="text-sm text-slate-700">
+              Guía: {detail.tccRemesa || 'Sin guía'}
+            </p>
+            <p className="text-sm text-slate-600">
+              Bodega: {detail.originWarehouseName || detail.originWarehouse || '—'}
+            </p>
+            {detail.tccLastStatusLabel && (
+              <p className="text-sm text-slate-600">Estado TCC: {detail.tccLastStatusLabel}</p>
+            )}
+            {detail.tccNovedad?.descripcion && (
+              <p className="mt-1 text-xs text-amber-700">Novedad: {detail.tccNovedad.descripcion}</p>
+            )}
+            {detail.tccDispatchError && (
+              <p className="mt-1 text-xs text-red-600">{detail.tccDispatchError}</p>
+            )}
+            {detail.tccRemesa && (
+              <button
+                type="button"
+                disabled={printing}
+                onClick={() => {
+                  setPrinting(true);
+                  setPrintError('');
+                  void downloadOrderLabel(detail.reference)
+                    .catch((err: unknown) => {
+                      setPrintError(
+                        err instanceof Error ? err.message : 'No se pudo imprimir el rótulo'
+                      );
+                    })
+                    .finally(() => setPrinting(false));
+                }}
+                className="mt-3 w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {printing ? 'Generando rótulo…' : 'Imprimir rótulo'}
+              </button>
+            )}
+            {printError && <p className="mt-1 text-xs text-red-600">{printError}</p>}
+            {detail.fulfillmentStatus === 'ready_to_ship' && detail.tccRemesa && (
+              <div className="mt-3 space-y-2">
+                {!confirmCancel ? (
+                  <button
+                    type="button"
+                    disabled={canceling || advancing}
+                    onClick={() => setConfirmCancel(true)}
+                    className="w-full rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Anular guía
+                  </button>
+                ) : (
+                  <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-3">
+                    <p className="text-xs text-red-800">
+                      Anular la guía {detail.tccRemesa} cancela el despacho en TCC. El pago
+                      del cliente se mantiene.
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={canceling}
+                        onClick={() => setConfirmCancel(false)}
+                        className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Volver
+                      </button>
+                      <button
+                        type="button"
+                        disabled={canceling}
+                        onClick={onCancelDispatch}
+                        className="flex-1 rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
+                      >
+                        {canceling ? 'Anulando…' : 'Confirmar anulación'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {cancelError && <p className="text-xs text-red-600">{cancelError}</p>}
+              </div>
             )}
           </section>
 
