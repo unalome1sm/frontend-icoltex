@@ -1,0 +1,1 @@
+export { SapSyncChip } from './SapSyncChip';

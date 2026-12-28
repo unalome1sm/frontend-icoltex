@@ -24,6 +24,9 @@ type ProductResponse = {
   precioMetro?: number;
   precioKilos?: number;
   imageUrls?: string[];
+  pesoXMetro?: number;
+  metrosXRollo?: number;
+  pesoXRollo?: number;
 };
 
 export type ProductPageData = {
@@ -62,6 +65,9 @@ function toDetailData(p: ProductResponse): ProductDetailData {
     recomendacionesUsos: p.recomendacionesUsos,
     recomendacionesCuidados: p.recomendacionesCuidados,
     unidadMedida: p.unidadMedida,
+    pesoXMetro: p.pesoXMetro,
+    metrosXRollo: p.metrosXRollo,
+    pesoXRollo: p.pesoXRollo,
   };
 }
 
@@ -99,6 +105,9 @@ function mapVariantToDetail(v: GroupedProductVariant, group: GroupedProductRow):
     recomendacionesUsos: group.usos || v.recomendacionesUsos,
     recomendacionesCuidados: group.cuidados || v.recomendacionesCuidados,
     unidadMedida: v.unidadMedida,
+    pesoXMetro: v.pesoXMetro,
+    metrosXRollo: v.metrosXRollo,
+    pesoXRollo: v.pesoXRollo,
   };
 }
 
@@ -119,6 +128,9 @@ function toVariantOptions(rows: GroupedProductVariant[]): ProductVariantOption[]
     recomendacionesUsos: v.recomendacionesUsos,
     recomendacionesCuidados: v.recomendacionesCuidados,
     unidadMedida: v.unidadMedida,
+    pesoXMetro: v.pesoXMetro,
+    metrosXRollo: v.metrosXRollo,
+    pesoXRollo: v.pesoXRollo,
   }));
 }
 

@@ -1,0 +1,211 @@
+'use client';
+
+import { X } from 'lucide-react';
+import { AdminCatalogGroupThumbnail } from '@/components/admin/catalog';
+import {
+  UI_STATUS_CLASS,
+  UI_STATUS_LABEL,
+  type AdminOrderDetail,
+  type FulfillmentStatus,
+} from '../salesApi';
+
+function formatPesos(value: number) {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatPaidLabel(detail: AdminOrderDetail) {
+  if (detail.paymentStatus !== 'APPROVED') {
+    if (detail.paymentStatus === 'PENDING') return 'Pago pendiente';
+    return detail.statusMessage || 'Sin pago aprobado';
+  }
+  const d = new Date(detail.updatedAt);
+  const time = new Intl.DateTimeFormat('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+  const day = new Intl.DateTimeFormat('es-CO', {
+    day: 'numeric',
+    month: 'short',
+  }).format(d);
+  return `Pagado ${day} a las ${time}`;
+}
+
+function measureLabel(measure: string, quantity: number) {
+  if (measure === 'metro') return `${quantity} m`;
+  if (measure === 'rollo') return `${quantity} rollo${quantity === 1 ? '' : 's'}`;
+  if (measure === 'peso') return `${quantity} kg`;
+  return String(quantity);
+}
+
+export function OrderDetailDrawer({
+  detail,
+  loading,
+  advancing,
+  onClose,
+  onAdvance,
+}: {
+  detail: AdminOrderDetail | null;
+  loading: boolean;
+  advancing: boolean;
+  onClose: () => void;
+  onAdvance: (status: FulfillmentStatus) => void;
+}) {
+  if (!detail && !loading) return null;
+
+  const customerName = detail
+    ? detail.customer.razonSocial?.trim() ||
+      [detail.customer.nombre, detail.customer.apellidos].filter(Boolean).join(' ')
+    : '';
+
+  const address = detail
+    ? [
+        detail.shipping.direccion,
+        detail.shipping.apartamento,
+        detail.shipping.ciudad,
+        detail.shipping.departamento,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
+  return (
+    <aside className="flex w-full shrink-0 flex-col border border-slate-200 bg-white shadow-sm lg:w-[380px] rounded-xl overflow-hidden max-h-[calc(100vh-6rem)]">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+        <div>
+          {loading && !detail ? (
+            <p className="text-sm text-slate-500">Cargando pedido…</p>
+          ) : detail ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-900">
+                  {detail.reference}
+                </h2>
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${UI_STATUS_CLASS[detail.uiStatus]}`}
+                >
+                  {UI_STATUS_LABEL[detail.uiStatus]}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">{formatPaidLabel(detail)}</p>
+            </>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+          aria-label="Cerrar"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {detail && (
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+          {detail.nextFulfillmentStatus && detail.nextFulfillmentLabel && (
+            <button
+              type="button"
+              disabled={advancing}
+              onClick={() => onAdvance(detail.nextFulfillmentStatus!)}
+              className="w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand/90 disabled:opacity-50"
+            >
+              {advancing ? 'Actualizando…' : detail.nextFulfillmentLabel}
+            </button>
+          )}
+
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Productos
+            </h3>
+            <ul className="space-y-3">
+              {detail.items.map((item, idx) => (
+                <li key={`${item.productId}-${idx}`} className="flex gap-3">
+                  <AdminCatalogGroupThumbnail
+                    url={item.imageUrl}
+                    alt={item.nombre}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {item.nombre}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {[item.color, item.productId].filter(Boolean).join(' · ')}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {measureLabel(item.measure, item.quantity)} ×{' '}
+                      {formatPesos(item.unitPrice)}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-sm font-medium tabular-nums text-slate-900">
+                    {formatPesos(item.lineTotal)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
+            <div className="flex justify-between text-slate-600">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{formatPesos(detail.subtotalPesos)}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>IVA</span>
+              <span className="tabular-nums">{formatPesos(detail.ivaPesos)}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Envío</span>
+              <span className="tabular-nums">
+                {detail.shippingCostPesos <= 0
+                  ? 'Gratis'
+                  : formatPesos(detail.shippingCostPesos)}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-slate-100 pt-2 font-semibold text-slate-900">
+              <span>Total</span>
+              <span className="tabular-nums">{formatPesos(detail.totalPesos)}</span>
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Cliente
+            </h3>
+            <p className="text-sm font-medium text-slate-900">{customerName}</p>
+            <p className="text-sm text-slate-600">{detail.customer.email}</p>
+            <p className="text-sm text-slate-600">
+              {detail.customer.movil || detail.customer.telefono}
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Entrega
+            </h3>
+            <p className="text-sm text-slate-700">{address || '—'}</p>
+            {detail.shipping.notas && (
+              <p className="mt-1 text-xs text-slate-500">{detail.shipping.notas}</p>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Pago
+            </h3>
+            <p className="text-sm text-slate-700">
+              {detail.paymentMethodType
+                ? `${detail.paymentMethodType}${
+                    detail.paymentStatus === 'APPROVED' ? ', aprobado' : ''
+                  }`
+                : detail.paymentStatus}
+            </p>
+          </section>
+        </div>
+      )}
+    </aside>
+  );
+}

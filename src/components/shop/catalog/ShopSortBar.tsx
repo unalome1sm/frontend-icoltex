@@ -16,7 +16,7 @@ type Props = {
   onChange?: (value: string) => void;
 };
 
-export function ShopSortBar({ value = "relevance", onChange }: Props) {
+export function ShopSortBar({ value = "price-desc", onChange }: Props) {
   const [open, setOpen] = useState(false);
   const current = SORT_OPTIONS.find((o) => o.value === value) ?? SORT_OPTIONS[0];
 

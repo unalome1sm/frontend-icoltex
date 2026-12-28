@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { LogOut, ShoppingBag, User } from 'lucide-react';
 import { getApiUrl, getAuthHeaders } from '@/lib/api';
 
 export function AccountLayoutClient({
@@ -80,42 +81,49 @@ export function AccountLayoutClient({
     return null;
   }
 
+  const greetingName = user.nombre?.trim() || 'ahí';
+  const purchasesActive = pathname === '/account' || pathname.startsWith('/account/orders');
+  const profileActive = pathname === '/account/profile';
+
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-lg font-semibold text-slate-900">Mi cuenta</h1>
-          <p className="text-sm text-slate-500">{user.email}</p>
-        </div>
-        <nav className="flex flex-wrap items-center gap-4">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-10 lg:flex-row lg:items-start">
+      <aside className="w-full shrink-0 rounded-xl border border-slate-200 bg-white p-5 lg:w-60">
+        <p className="text-lg font-semibold text-slate-900">Hola, {greetingName}</p>
+        <p className="mt-1 truncate text-sm text-slate-500">{user.email}</p>
+        <nav className="mt-6 space-y-1">
           <Link
             href="/account"
-            className={`text-sm ${pathname === '/account' ? 'font-medium text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+              purchasesActive
+                ? 'bg-brand/10 text-brand'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
           >
-            Inicio
+            <ShoppingBag className="h-4 w-4" />
+            Mis compras
           </Link>
           <Link
             href="/account/profile"
-            className={`text-sm ${pathname === '/account/profile' ? 'font-medium text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+              profileActive
+                ? 'bg-brand/10 text-brand'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
           >
-            Mi perfil
-          </Link>
-          <Link
-            href="/"
-            className="text-sm text-slate-600 hover:text-slate-900"
-          >
-            Ir a la tienda
+            <User className="h-4 w-4" />
+            Mis datos
           </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
           >
+            <LogOut className="h-4 w-4" />
             Cerrar sesión
           </button>
         </nav>
-      </header>
-      {children}
+      </aside>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

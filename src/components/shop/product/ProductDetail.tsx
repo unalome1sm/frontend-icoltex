@@ -10,7 +10,11 @@ import { ProductCard } from "./ProductCard";
 import type { ProductCardData } from "./ProductCard";
 import { useCart } from "@/contexts/CartContext";
 import { mapImageUrlsForDisplay } from "@/lib/products";
-import { buildColorSwatches, resolveWinningIndexForVariant } from "@/lib/catalog";
+import {
+  buildColorSwatches,
+  formatRollApproxRange,
+  resolveWinningIndexForVariant,
+} from "@/lib/catalog";
 import { ColorSwatchButton } from "./ColorSwatchButton";
 import { ProductReviewsSection } from "./ProductReviewsSection";
 
@@ -36,6 +40,12 @@ export type ProductDetailData = {
   recomendacionesUsos?: string;
   recomendacionesCuidados?: string;
   unidadMedida?: string;
+  /** kg por metro lineal (SAP peso_x_metro) */
+  pesoXMetro?: number;
+  /** metros por rollo completo */
+  metrosXRollo?: number;
+  /** kg por rollo completo */
+  pesoXRollo?: number;
 };
 
 export type ProductVariantOption = {
@@ -54,6 +64,9 @@ export type ProductVariantOption = {
   recomendacionesUsos?: string;
   recomendacionesCuidados?: string;
   unidadMedida?: string;
+  pesoXMetro?: number;
+  metrosXRollo?: number;
+  pesoXRollo?: number;
 };
 
 type ShopMeasure = "metro" | "peso";
@@ -75,7 +88,7 @@ type Props = {
   groupImageUrls?: string[];
 };
 
-const QUANTITY_MIN = 1;
+const QUANTITY_MIN = 0;
 const QUANTITY_STEP = 1;
 
 function parseColors(colores?: string): string[] {
@@ -196,6 +209,9 @@ function variantToDetail(
     recomendacionesUsos: v.recomendacionesUsos,
     recomendacionesCuidados: v.recomendacionesCuidados,
     unidadMedida: v.unidadMedida,
+    pesoXMetro: v.pesoXMetro,
+    metrosXRollo: v.metrosXRollo,
+    pesoXRollo: v.pesoXRollo,
   };
 }
 
@@ -210,7 +226,7 @@ export function ProductDetail({
   const { addItem } = useCart();
   const router = useRouter();
   const [measure, setMeasure] = useState<ShopMeasure>("metro");
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [variantIndex, setVariantIndex] = useState(0);
 
@@ -291,6 +307,34 @@ export function ProductDetail({
   const unitPrice = unitPriceOf(displayProduct);
   const stockMax = displayProduct.stock > 0 ? displayProduct.stock : 0;
 
+  const metrosPorRolloEfectivos = useMemo(() => {
+    const fromSap = displayProduct.metrosXRollo;
+    if (fromSap != null && fromSap > 0) return fromSap;
+    const pesoXMetro = displayProduct.pesoXMetro;
+    const pesoXRollo = displayProduct.pesoXRollo;
+    if (
+      pesoXMetro != null &&
+      pesoXMetro > 0 &&
+      pesoXRollo != null &&
+      pesoXRollo > 0
+    ) {
+      return Math.round((pesoXRollo / pesoXMetro) * 1000) / 1000;
+    }
+    return null;
+  }, [
+    displayProduct.metrosXRollo,
+    displayProduct.pesoXMetro,
+    displayProduct.pesoXRollo,
+  ]);
+
+  // Product-level roll size hint (±3 m); not tied to selected quantity.
+  const rollApproxLabel = useMemo(() => {
+    if (metrosPorRolloEfectivos == null) return null;
+    return formatRollApproxRange(metrosPorRolloEfectivos);
+  }, [metrosPorRolloEfectivos]);
+
+  const canPurchase = quantity > 0;
+
   useEffect(() => {
     setQuantity((current) => clampQuantity(current, stockMax));
   }, [stockMax, measure, displayProduct.id]);
@@ -340,10 +384,12 @@ export function ProductDetail({
   }
 
   function handleAddToCart() {
+    if (!canPurchase) return;
     addItem(cartLine());
   }
 
   function handleBuyNow() {
+    if (!canPurchase) return;
     addItem(cartLine(), { open: false });
     router.push("/checkout");
   }
@@ -483,7 +529,8 @@ export function ProductDetail({
                   <button
                     type="button"
                     onClick={() => bumpQuantity(-QUANTITY_STEP)}
-                    className="flex h-10 w-9 items-center justify-center text-slate-600 hover:bg-neutral-100"
+                    disabled={quantity <= QUANTITY_MIN}
+                    className="flex h-10 w-9 items-center justify-center text-slate-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label="Menos"
                   >
                     <Minus className="h-4 w-4" />
@@ -517,6 +564,9 @@ export function ProductDetail({
                   </p>
                 )}
               </div>
+              {rollApproxLabel && (
+                <p className="text-sm text-slate-600">{rollApproxLabel}</p>
+              )}
             </div>
           )}
 
@@ -548,14 +598,16 @@ export function ProductDetail({
             <button
               type="button"
               onClick={handleAddToCart}
-              className="rounded border border-brand bg-white px-6 py-3 text-sm font-medium text-brand transition hover:bg-brand/5"
+              disabled={!canPurchase}
+              className="rounded border border-brand bg-white px-6 py-3 text-sm font-medium text-brand transition hover:bg-brand/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Agregar al carrito
             </button>
             <button
               type="button"
               onClick={handleBuyNow}
-              className="rounded bg-brand px-6 py-3 text-sm font-medium text-white transition hover:bg-brand/90"
+              disabled={!canPurchase}
+              className="rounded bg-brand px-6 py-3 text-sm font-medium text-white transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Comprar ahora
             </button>

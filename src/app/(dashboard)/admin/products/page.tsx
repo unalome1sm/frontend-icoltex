@@ -362,13 +362,6 @@ export default function AdminProductsPage() {
         )}
       </div>
 
-      <p className="text-sm text-slate-500">
-        SKUs planos (sin agrupar):{" "}
-        <Link href="/admin/productos-explorador" className="font-medium text-slate-700 underline">
-          Explorador items_icoltex
-        </Link>
-      </p>
-
       <p>
         <Link href="/admin" className="text-sm text-slate-600 hover:underline">
           ← Volver al panel

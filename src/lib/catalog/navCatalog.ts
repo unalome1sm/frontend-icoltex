@@ -243,28 +243,31 @@ export function navMegaMenuSectionsForLinea(
   const usos = usosForLinea(meta, linea);
   const prendas = prendasForLinea(meta, linea);
 
+  // Soft-match can map several Figma labels onto one SAP "A / B" value; keep one link per filterValue.
   const sectorLinks: NavMegaMenuLink[] = [];
+  const seenUsos = new Set<string>();
   for (const sector of tree.sectores) {
     const filterValue = findMetaValue(usos, sector.match);
-    if (filterValue) {
-      sectorLinks.push({
-        displayLabel: sector.display,
-        filterValue,
-        kind: "uso",
-      });
-    }
+    if (!filterValue || seenUsos.has(filterValue)) continue;
+    seenUsos.add(filterValue);
+    sectorLinks.push({
+      displayLabel: sector.display,
+      filterValue,
+      kind: "uso",
+    });
   }
 
   const prendaLinks: NavMegaMenuLink[] = [];
+  const seenPrendas = new Set<string>();
   for (const prenda of tree.prendas) {
     const filterValue = findMetaValue(prendas, prenda.match);
-    if (filterValue) {
-      prendaLinks.push({
-        displayLabel: prenda.display,
-        filterValue,
-        kind: "prenda",
-      });
-    }
+    if (!filterValue || seenPrendas.has(filterValue)) continue;
+    seenPrendas.add(filterValue);
+    prendaLinks.push({
+      displayLabel: prenda.display,
+      filterValue,
+      kind: "prenda",
+    });
   }
 
   const sections: NavMegaMenuSection[] = [];

@@ -1,17 +1,10 @@
 export * from "./groupedCatalog";
 export * from "./colorSwatches";
 export * from "./variantColorGroups";
+export * from "./rollBreakdown";
 export * from "./navCatalog";
 export * from "./navMegaMenuTree";
 export * from "./navSearchSuggestions";
-export {
-  fetchItemCharacteristics,
-  distinctClases,
-  coloresForClaseCategoria,
-  type ItemCharacteristic,
-  type CatalogVitrinaGroup,
-  type ItemCharacteristicsResponse,
-} from "./itemCharacteristics";
 export {
   type CatalogFilterMeta,
   type ShopFilterState,

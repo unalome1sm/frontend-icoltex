@@ -1,0 +1,1 @@
+export { AdminSales } from './AdminSales';

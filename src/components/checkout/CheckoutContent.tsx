@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
@@ -9,8 +9,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl, getAuthHeaders } from "@/lib/api";
 import { getImageDisplayUrl } from "@/lib/products";
 import {
+  computeIvaPesos,
   createOrderAndGetWompiCheckout,
+  fetchShippingQuote,
   redirectToWompiCheckout,
+  type ShippingQuoteResponse,
 } from "@/lib/payments";
 import { CheckoutIdentityForm } from "./steps/CheckoutIdentityForm";
 import { CheckoutBillingForm } from "./steps/CheckoutBillingForm";
@@ -118,6 +121,10 @@ export function CheckoutContent() {
   const [submitting, setSubmitting] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
   const [prefillDone, setPrefillDone] = useState(false);
+  const [shippingQuote, setShippingQuote] = useState<ShippingQuoteResponse | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const quoteRequestId = useRef(0);
 
   useEffect(() => {
     const draft = loadCheckoutDraft();
@@ -240,6 +247,57 @@ export function CheckoutContent() {
     if (!err) setStepOpen(4);
   }, [shipping]);
 
+  const destinationDane = useMemo(() => {
+    if (shipping.mismaFacturacion) return billing.codigoDane.trim();
+    return shipping.codigoDane.trim();
+  }, [billing.codigoDane, shipping.codigoDane, shipping.mismaFacturacion]);
+
+  const shippingReady = useMemo(() => {
+    if (validateBilling(billing)) return false;
+    if (validateShipping(shipping)) return false;
+    return /^\d{5}$/.test(destinationDane);
+  }, [billing, shipping, destinationDane]);
+
+  useEffect(() => {
+    if (!isHydrated || items.length === 0 || !shippingReady) {
+      setShippingQuote(null);
+      setQuoteError(null);
+      setQuoting(false);
+      return;
+    }
+
+    const requestId = ++quoteRequestId.current;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setQuoting(true);
+        setQuoteError(null);
+        try {
+          const quote = await fetchShippingQuote({
+            codigoDane: destinationDane,
+            items: items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              measure: item.measure,
+              precioMetro: item.precioMetro,
+            })),
+          });
+          if (quoteRequestId.current !== requestId) return;
+          setShippingQuote(quote);
+        } catch (e) {
+          if (quoteRequestId.current !== requestId) return;
+          setShippingQuote(null);
+          setQuoteError(
+            e instanceof Error ? e.message : "No se pudo cotizar el envío.",
+          );
+        } finally {
+          if (quoteRequestId.current === requestId) setQuoting(false);
+        }
+      })();
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [isHydrated, items, shippingReady, destinationDane]);
+
   const handleConfirm = useCallback(async () => {
     const pErr = validatePersonal(personal);
     const bErr = validateBilling(billing);
@@ -263,6 +321,17 @@ export function CheckoutContent() {
       return;
     }
     if (payErr || items.length === 0) return;
+    if (quoting) {
+      setPaymentError("Espera a que termine la cotización del envío.");
+      return;
+    }
+    if (!shippingQuote || quoteError) {
+      setPaymentError(
+        quoteError || "Cotiza el envío antes de pagar (completa la dirección de entrega).",
+      );
+      setStepOpen(3);
+      return;
+    }
 
     setSubmitting(true);
     setPaymentError(null);
@@ -290,7 +359,16 @@ export function CheckoutContent() {
       );
       setSubmitting(false);
     }
-  }, [personal, billing, shipping, payment, items]);
+  }, [
+    personal,
+    billing,
+    shipping,
+    payment,
+    items,
+    quoting,
+    shippingQuote,
+    quoteError,
+  ]);
 
   if (!isHydrated) {
     return (
@@ -318,7 +396,11 @@ export function CheckoutContent() {
   }
 
   const discount = 0;
-  const total = subtotal - discount;
+  const subtotalNet = Math.max(0, subtotal - discount);
+  const ivaPesos = shippingQuote?.ivaPesos ?? computeIvaPesos(subtotalNet);
+  const shippingCostPesos = shippingQuote?.shippingCostPesos ?? 0;
+  const shippingWaived = shippingQuote?.shippingWaived === true;
+  const total = subtotalNet + ivaPesos + shippingCostPesos;
 
   return (
     <div className="space-y-8">
@@ -391,7 +473,12 @@ export function CheckoutContent() {
               <CheckoutPaymentStep
                 error={paymentError}
                 submitting={submitting}
-                disabled={items.length === 0}
+                disabled={
+                  items.length === 0 ||
+                  quoting ||
+                  !shippingQuote ||
+                  Boolean(quoteError)
+                }
                 acceptTerms={payment.acceptTerms}
                 onAcceptTermsChange={(acceptTerms) =>
                   setPayment((prev) => ({ ...prev, acceptTerms, method: "wompi" }))
@@ -451,6 +538,27 @@ export function CheckoutContent() {
                   {discount.toLocaleString("es-CO")}
                 </span>
               </div>
+              <div className="flex justify-between text-slate-700">
+                <span>IVA (19%)</span>
+                <span>$ {ivaPesos.toLocaleString("es-CO")}</span>
+              </div>
+              <div className="flex justify-between text-slate-700">
+                <span>Envío</span>
+                <span>
+                  {quoting
+                    ? "Cotizando…"
+                    : shippingQuote
+                      ? shippingWaived
+                        ? "Gratis"
+                        : `$ ${shippingCostPesos.toLocaleString("es-CO")}`
+                      : shippingReady
+                        ? "—"
+                        : "Completa la entrega"}
+                </span>
+              </div>
+              {quoteError && (
+                <p className="text-xs text-red-600">{quoteError}</p>
+              )}
               <div className="flex justify-between border-t border-slate-200 pt-3 font-semibold text-slate-900">
                 <span>Total</span>
                 <span>$ {total.toLocaleString("es-CO")}</span>

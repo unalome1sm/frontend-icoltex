@@ -106,12 +106,6 @@ export function AdminSkuProductDetail({ product }: Props) {
         />
       </div>
 
-      <p className="text-xs text-slate-500">
-        Galerías manuales por línea:{" "}
-        <Link href="/admin/galleries" className="font-medium underline hover:no-underline">
-          Galerías por línea
-        </Link>
-      </p>
     </div>
   );
 }

@@ -174,9 +174,33 @@ export function CheckoutResultClient() {
             );
           })}
         </div>
-        <div className="mt-4 flex justify-between border-t border-slate-200 pt-3 text-sm font-semibold text-slate-900">
-          <span>Total</span>
-          <span>$ {order.total.toLocaleString("es-CO")}</span>
+        <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm text-slate-700">
+          {order.subtotalPesos != null && (
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>$ {order.subtotalPesos.toLocaleString("es-CO")}</span>
+            </div>
+          )}
+          {order.ivaPesos != null && order.ivaPesos > 0 && (
+            <div className="flex justify-between">
+              <span>IVA (19%)</span>
+              <span>$ {order.ivaPesos.toLocaleString("es-CO")}</span>
+            </div>
+          )}
+          {order.shippingCostPesos != null && (
+            <div className="flex justify-between">
+              <span>Envío</span>
+              <span>
+                {order.shippingCostPesos === 0
+                  ? "Gratis"
+                  : `$ ${order.shippingCostPesos.toLocaleString("es-CO")}`}
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between font-semibold text-slate-900">
+            <span>Total</span>
+            <span>$ {order.total.toLocaleString("es-CO")}</span>
+          </div>
         </div>
       </section>
 

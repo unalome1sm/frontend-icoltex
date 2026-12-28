@@ -193,7 +193,7 @@ export default function AccountProfilePage() {
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="mb-4 text-base font-semibold text-slate-900">Configuración de perfil</h2>
+      <h2 className="mb-4 text-base font-semibold text-slate-900">Mis datos</h2>
       <p className="mb-6 text-sm text-slate-600">
         Actualiza tus datos personales. Los campos marcados con asterisco son obligatorios para
         envíos y facturación.

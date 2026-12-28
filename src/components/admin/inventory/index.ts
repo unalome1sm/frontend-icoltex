@@ -1,0 +1,1 @@
+export { AdminInventory } from './AdminInventory';

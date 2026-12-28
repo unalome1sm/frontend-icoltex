@@ -6,6 +6,8 @@ import Link from 'next/link';
 const EMPTY_DEPS: [] = [];
 import { getApiUrl, getAuthHeaders } from '@/lib/api';
 
+const MIN_PASSWORD = 8;
+
 type User = {
   _id: string;
   email: string;
@@ -22,6 +24,7 @@ type User = {
   numeroOficina?: string;
   activo: boolean;
   isAdmin?: boolean;
+  hasPassword?: boolean;
   createdAt: string;
 };
 
@@ -32,6 +35,8 @@ type Pagination = {
   totalPages: number;
 };
 
+type ModalMode = 'password' | 'promote';
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -39,7 +44,12 @@ export default function AdminUsersPage() {
   const [error, setError] = useState('');
   const [activoFilter, setActivoFilter] = useState<string>('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [modalUser, setModalUser] = useState<User | null>(null);
+  const [modalMode, setModalMode] = useState<ModalMode | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [modalError, setModalError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   function fetchUsers(page = 1, activoOverride?: string) {
     setLoading(true);
@@ -65,22 +75,60 @@ export default function AdminUsersPage() {
     fetchUsers(1);
   }, EMPTY_DEPS);
 
-  async function handlePromote(userId: string) {
-    if (!confirm('¿Promover este usuario a administrador? Podrá acceder al panel de admin con el mismo correo y contraseña.')) return;
-    setPromotingId(userId);
+  function openModal(user: User, mode: ModalMode) {
+    setModalUser(user);
+    setModalMode(mode);
+    setPassword('');
+    setConfirm('');
+    setModalError('');
+  }
+
+  function closeModal() {
+    if (saving) return;
+    setModalUser(null);
+    setModalMode(null);
+    setPassword('');
+    setConfirm('');
+    setModalError('');
+  }
+
+  async function handleModalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalUser || !modalMode) return;
+
+    if (password.length < MIN_PASSWORD) {
+      setModalError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
+      return;
+    }
+    if (password !== confirm) {
+      setModalError('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setSaving(true);
+    setModalError('');
     try {
-      const res = await fetch(getApiUrl(`/api/users/${userId}/promote`), {
+      const path =
+        modalMode === 'promote'
+          ? `/api/users/${modalUser._id}/promote`
+          : `/api/users/${modalUser._id}/password`;
+      const res = await fetch(getApiUrl(path), {
         method: 'POST',
         credentials: 'include',
         headers: getAuthHeaders(),
+        body: JSON.stringify({ password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error al promover');
+      if (!res.ok) throw new Error(data.error || 'No se pudo completar la acción');
+      setModalUser(null);
+      setModalMode(null);
+      setPassword('');
+      setConfirm('');
       fetchUsers(pagination?.page || 1);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al promover');
+      setModalError(err instanceof Error ? err.message : 'Error al guardar');
     } finally {
-      setPromotingId(null);
+      setSaving(false);
     }
   }
 
@@ -120,13 +168,16 @@ export default function AdminUsersPage() {
     );
   }
 
+  const isPromote = modalMode === 'promote';
+
   return (
     <div className="space-y-6">
       <div className="rounded-lg border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-6 py-4">
           <h2 className="text-base font-semibold text-slate-900">Usuarios registrados</h2>
           <p className="text-sm text-slate-600">
-            Usuarios de la plataforma. Puedes ver el perfil completo y promover a administrador.
+            Usuarios de la plataforma. Puedes asignar contraseña y promover a administrador para el
+            acceso a /admin/login.
           </p>
           <form onSubmit={handleApplyFilter} className="mt-4 flex flex-wrap items-end gap-4">
             <div>
@@ -221,14 +272,20 @@ export default function AdminUsersPage() {
                         >
                           {expandedId === u._id ? 'Ocultar' : 'Ver perfil'}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => openModal(u, 'password')}
+                          className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Contraseña
+                        </button>
                         {!u.isAdmin && (
                           <button
                             type="button"
-                            onClick={() => handlePromote(u._id)}
-                            disabled={!!promotingId}
-                            className="rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                            onClick={() => openModal(u, 'promote')}
+                            className="rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white hover:bg-slate-800"
                           >
-                            {promotingId === u._id ? '...' : 'Promover'}
+                            Promover
                           </button>
                         )}
                       </div>
@@ -256,6 +313,12 @@ export default function AdminUsersPage() {
                                 Piso {u.pisoOficina || '-'} / Oficina {u.numeroOficina || '-'}
                               </p>
                             )}
+                          </div>
+                          <div>
+                            <p className="font-medium text-slate-700">Acceso</p>
+                            <p className="text-slate-600">
+                              Contraseña: {u.hasPassword ? 'Asignada' : 'Sin contraseña'}
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -306,6 +369,60 @@ export default function AdminUsersPage() {
           ← Volver al panel
         </Link>
       </div>
+
+      {modalUser && modalMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
+            <h3 className="text-base font-semibold text-slate-900">
+              {isPromote ? 'Promover a administrador' : 'Asignar contraseña'}
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">{modalUser.email}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              {isPromote
+                ? 'Define la contraseña con la que esta persona entrará en el login de admin. Mínimo 8 caracteres.'
+                : modalUser.isAdmin
+                  ? 'La nueva contraseña actualizará el acceso al panel de administrador.'
+                  : 'Asigna o cambia la contraseña de esta cuenta.'}
+            </p>
+            <form onSubmit={handleModalSubmit} className="mt-4 space-y-3">
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Contraseña"
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+              <input
+                type="password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="Confirmar contraseña"
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+              {modalError && <p className="text-sm text-red-600">{modalError}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={saving}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {saving ? 'Guardando…' : isPromote ? 'Promover' : 'Guardar contraseña'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

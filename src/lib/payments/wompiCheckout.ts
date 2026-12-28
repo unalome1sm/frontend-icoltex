@@ -74,6 +74,9 @@ export type OrderStatusResponse = {
     reference: string;
     status: "PENDING" | "APPROVED" | "DECLINED" | "VOIDED" | "ERROR";
     currency: string;
+    subtotalPesos?: number;
+    ivaPesos?: number;
+    shippingCostPesos?: number;
     amountInCents: number;
     total: number;
     customer: CreateOrderPayload["customer"];

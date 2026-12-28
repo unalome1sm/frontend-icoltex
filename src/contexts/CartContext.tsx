@@ -112,7 +112,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
-  const itemCount = items.reduce((acc, i) => acc + i.quantity, 0);
+  /** Distinct cart lines (not meters/kg sum). */
+  const itemCount = items.length;
   const subtotal = items.reduce((acc, i) => acc + i.precioMetro * i.quantity, 0);
 
   return (

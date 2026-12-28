@@ -26,6 +26,10 @@ export type GroupedProductVariant = {
   unidadMedida?: string;
   tienePrecio?: boolean;
   outlet?: boolean;
+  pesoXMetro?: number;
+  metrosXRollo?: number;
+  pesoXRollo?: number;
+  altoVolumen?: boolean;
 };
 
 export type GroupedProductRow = {
@@ -152,8 +156,9 @@ export async function fetchGroupedProductsPage(
 }
 
 export async function fetchGroupedProductByGroupId(groupId: string): Promise<GroupedProductRow> {
+  // PDP needs fresh SAP fields (metrosXRollo, stock, prices) after catalog sync.
   const res = await fetch(getApiUrl(`/api/catalog/grouped-products/${encodeURIComponent(groupId)}`), {
-    next: { revalidate: 300 },
+    cache: "no-store",
   });
   const data = (await res.json()) as GroupedProductRow & { error?: string };
   if (!res.ok) throw new Error(data.error ?? "Grupo no encontrado");

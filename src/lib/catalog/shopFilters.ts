@@ -51,7 +51,7 @@ export const DEFAULT_SHOP_FILTERS: ShopFilterState = {
   precioMin: "",
   precioMax: "",
   q: "",
-  sort: "relevance",
+  sort: "price-desc",
 };
 
 function isOutletParamActive(value: string | null): boolean {
@@ -94,7 +94,7 @@ export function shopFiltersFromSearchParams(sp: URLSearchParams): ShopFilterStat
     q: sp.get("q") ?? "",
     sort: validSort.includes(sort as CatalogSortOption)
       ? (sort as CatalogSortOption)
-      : "relevance",
+      : "price-desc",
   };
 }
 
