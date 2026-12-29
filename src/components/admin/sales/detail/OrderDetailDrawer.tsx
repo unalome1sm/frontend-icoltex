@@ -5,6 +5,8 @@ import { X } from 'lucide-react';
 import { AdminCatalogGroupThumbnail } from '@/components/admin/catalog';
 import {
   downloadOrderLabel,
+  downloadOrderReceipt,
+  resendOrderReceipt,
   UI_STATUS_CLASS,
   UI_STATUS_LABEL,
   type AdminOrderDetail,
@@ -64,13 +66,23 @@ export function OrderDetailDrawer({
 }) {
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState('');
+  const [printingReceipt, setPrintingReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState('');
+  const [resendingReceipt, setResendingReceipt] = useState(false);
+  const [receiptNotice, setReceiptNotice] = useState('');
+  const [invoiceEmailError, setInvoiceEmailError] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
     setPrintError('');
     setPrinting(false);
+    setPrintingReceipt(false);
+    setReceiptError('');
+    setResendingReceipt(false);
+    setReceiptNotice('');
+    setInvoiceEmailError(detail?.invoiceEmailError ?? '');
     setConfirmCancel(false);
-  }, [detail?.reference, detail?.tccRemesa, detail?.fulfillmentStatus]);
+  }, [detail?.reference, detail?.tccRemesa, detail?.fulfillmentStatus, detail?.invoiceEmailError]);
 
   if (!detail && !loading) return null;
 
@@ -303,6 +315,72 @@ export function OrderDetailDrawer({
                   }`
                 : detail.paymentStatus}
             </p>
+            {detail.paymentStatus === 'APPROVED' && (
+              <p className="mt-1 text-sm text-slate-600">
+                {detail.sapDocNum
+                  ? `Factura electrónica SAP: ${detail.sapDocNum}`
+                  : 'La factura electrónica se emite después.'}
+              </p>
+            )}
+            {detail.paymentStatus === 'APPROVED' && (
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  disabled={printingReceipt}
+                  onClick={() => {
+                    setPrintingReceipt(true);
+                    setReceiptError('');
+                    void downloadOrderReceipt(detail.reference)
+                      .catch((err: unknown) => {
+                        setReceiptError(
+                          err instanceof Error
+                            ? err.message
+                            : 'No se pudo imprimir el comprobante'
+                        );
+                      })
+                      .finally(() => setPrintingReceipt(false));
+                  }}
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {printingReceipt ? 'Generando comprobante…' : 'Imprimir comprobante'}
+                </button>
+                <button
+                  type="button"
+                  disabled={resendingReceipt}
+                  onClick={() => {
+                    setResendingReceipt(true);
+                    setReceiptError('');
+                    setReceiptNotice('');
+                    void resendOrderReceipt(detail.reference)
+                      .then(() => {
+                        setInvoiceEmailError('');
+                        setReceiptNotice('Comprobante reenviado');
+                      })
+                      .catch((err: unknown) => {
+                        const message =
+                          err instanceof Error
+                            ? err.message
+                            : 'No se pudo reenviar el comprobante';
+                        setInvoiceEmailError(message);
+                        setReceiptError(message);
+                      })
+                      .finally(() => setResendingReceipt(false));
+                  }}
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {resendingReceipt ? 'Reenviando…' : 'Reenviar comprobante'}
+                </button>
+                {invoiceEmailError && (
+                  <p className="text-xs text-red-600">
+                    El último envío del comprobante falló: {invoiceEmailError}
+                  </p>
+                )}
+                {receiptNotice && (
+                  <p className="text-xs text-emerald-700">{receiptNotice}</p>
+                )}
+                {receiptError && <p className="text-xs text-red-600">{receiptError}</p>}
+              </div>
+            )}
           </section>
         </div>
       )}

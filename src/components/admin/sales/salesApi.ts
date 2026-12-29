@@ -83,6 +83,8 @@ export type AdminOrderDetail = {
   tccLastStatusCode?: string;
   tccLastStatusLabel?: string;
   tccNovedad?: { codigo?: string; descripcion?: string; fecha?: string };
+  sapDocNum?: string;
+  invoiceEmailError?: string;
 };
 
 export type AdminOrdersListResponse = {
@@ -144,6 +146,39 @@ export async function cancelOrderDispatch(
     `/api/admin/orders/${encodeURIComponent(reference)}/anular-guia`,
     { method: 'POST' }
   );
+}
+
+export async function downloadOrderReceipt(reference: string): Promise<void> {
+  const url = getApiUrl(
+    `/api/admin/orders/${encodeURIComponent(reference)}/comprobante`
+  );
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(
+      (data as { error?: string }).error ||
+        `Error ${res.status} al obtener el comprobante`
+    );
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  window.open(objectUrl, '_blank', 'noopener,noreferrer');
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+export async function resendOrderReceipt(
+  reference: string
+): Promise<{ ok: true; invoiceEmailSentAt: string; invoiceEmailError: null }> {
+  return apiFetch<{
+    ok: true;
+    invoiceEmailSentAt: string;
+    invoiceEmailError: null;
+  }>(`/api/admin/orders/${encodeURIComponent(reference)}/comprobante/reenviar`, {
+    method: 'POST',
+  });
 }
 
 export async function downloadOrderLabel(reference: string): Promise<void> {

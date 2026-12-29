@@ -7,6 +7,7 @@ import { useCart } from '@/contexts/CartContext';
 import {
   ACCOUNT_STATUS_CLASS,
   ACCOUNT_STATUS_LABEL,
+  downloadAccountOrderReceipt,
   fetchAccountOrder,
   formatAccountDate,
   formatAccountPesos,
@@ -20,6 +21,8 @@ export function AccountOrderDetail({ reference }: { reference: string }) {
   const [order, setOrder] = useState<AccountOrderDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   useEffect(() => {
     fetchAccountOrder(reference)
@@ -85,6 +88,13 @@ export function AccountOrderDetail({ reference }: { reference: string }) {
             {order.tccLastStatusLabel && <p>Estado del envío: {order.tccLastStatusLabel}</p>}
           </div>
         )}
+        {order.paymentStatus === 'APPROVED' && (
+          <p className="mt-4 text-sm text-slate-600">
+            {order.sapDocNum
+              ? `Factura electrónica SAP: ${order.sapDocNum}`
+              : 'La factura electrónica se emite después.'}
+          </p>
+        )}
         <ul className="mt-5 space-y-3">
           {order.items.map((item) => {
             const src = item.imageUrl ? getImageDisplayUrl(item.imageUrl) : '';
@@ -144,13 +154,36 @@ export function AccountOrderDetail({ reference }: { reference: string }) {
         </div>
       </section>
 
-      <button
-        type="button"
-        onClick={handleReorder}
-        className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90"
-      >
-        Volver a comprar
-      </button>
+      <div className="flex flex-wrap gap-3">
+        {order.paymentStatus === 'APPROVED' && (
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              setDownloading(true);
+              setDownloadError('');
+              void downloadAccountOrderReceipt(order.reference)
+                .catch((err: unknown) => {
+                  setDownloadError(
+                    err instanceof Error ? err.message : 'No se pudo descargar el comprobante'
+                  );
+                })
+                .finally(() => setDownloading(false));
+            }}
+            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {downloading ? 'Generando comprobante…' : 'Descargar comprobante'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleReorder}
+          className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90"
+        >
+          Volver a comprar
+        </button>
+      </div>
+      {downloadError && <p className="text-sm text-red-600">{downloadError}</p>}
     </div>
   );
 }

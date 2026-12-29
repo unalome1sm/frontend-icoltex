@@ -11,6 +11,7 @@ import {
   type OrderStatusResponse,
 } from "@/lib/payments";
 import { clearCheckoutDraft } from "@/components/checkout/orderSnapshot";
+import { downloadOrderReceiptByReference } from "@/components/account/accountApi";
 
 type Order = OrderStatusResponse["order"];
 
@@ -25,6 +26,8 @@ export function CheckoutResultClient() {
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const clearedRef = useRef(false);
   const pollsRef = useRef(0);
 
@@ -112,8 +115,8 @@ export function CheckoutResultClient() {
   const statusHint =
     order.status === "APPROVED"
       ? billingEmail
-        ? `Tu pedido quedó confirmado. El comprobante se envió al correo de facturación ${billingEmail}. Te contactaremos con los detalles de envío.`
-        : "Tu pedido quedó confirmado. El comprobante se envió al correo de facturación. Te contactaremos con los detalles de envío."
+        ? `Tu pedido quedó confirmado. El comprobante se envió al correo de facturación ${billingEmail}. Si aún no llega, puedes descargarlo aquí. Te contactaremos con los detalles de envío.`
+        : "Tu pedido quedó confirmado. El comprobante se envió al correo de facturación. Si aún no llega, puedes descargarlo aquí. Te contactaremos con los detalles de envío."
       : order.status === "PENDING"
         ? "Wompi aún está confirmando la transacción. Esta página se actualiza sola."
         : order.statusMessage ||
@@ -213,12 +216,34 @@ export function CheckoutResultClient() {
 
       <div className="flex flex-wrap justify-center gap-3">
         {order.status === "APPROVED" ? (
-          <Link
-            href="/shop"
-            className="inline-flex rounded-lg bg-red-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-red-700"
-          >
-            Seguir comprando
-          </Link>
+          <>
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => {
+                setDownloading(true);
+                setDownloadError(null);
+                void downloadOrderReceiptByReference(order.reference)
+                  .catch((err: unknown) => {
+                    setDownloadError(
+                      err instanceof Error
+                        ? err.message
+                        : "No se pudo descargar el comprobante"
+                    );
+                  })
+                  .finally(() => setDownloading(false));
+              }}
+              className="inline-flex rounded-lg border border-slate-200 bg-white px-6 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              {downloading ? "Generando comprobante…" : "Descargar comprobante"}
+            </button>
+            <Link
+              href="/shop"
+              className="inline-flex rounded-lg bg-red-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-red-700"
+            >
+              Seguir comprando
+            </Link>
+          </>
         ) : (
           <>
             <Link
@@ -236,6 +261,9 @@ export function CheckoutResultClient() {
           </>
         )}
       </div>
+      {downloadError && (
+        <p className="text-center text-sm text-red-600">{downloadError}</p>
+      )}
     </div>
   );
 }

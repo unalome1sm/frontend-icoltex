@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getApiUrl, getAuthHeaders } from '@/lib/api';
 
 export type AccountUiStatus =
   | 'pending_payment'
@@ -28,6 +28,8 @@ export type AccountOrderSummary = {
 };
 
 export type AccountOrderDetail = AccountOrderSummary & {
+  paymentStatus: string;
+  sapDocNum?: string;
   subtotalPesos: number;
   ivaPesos: number;
   shippingCostPesos: number;
@@ -106,5 +108,37 @@ export async function fetchAccountOrders() {
 export async function fetchAccountOrder(reference: string) {
   return apiFetch<{ order: AccountOrderDetail }>(
     `/api/account/orders/${encodeURIComponent(reference)}`
+  );
+}
+
+async function openPdfBlob(path: string, fallbackError: string): Promise<void> {
+  const url = getApiUrl(path);
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(
+      (data as { error?: string }).error || `Error ${res.status} ${fallbackError}`
+    );
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  window.open(objectUrl, '_blank', 'noopener,noreferrer');
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+export async function downloadAccountOrderReceipt(reference: string): Promise<void> {
+  await openPdfBlob(
+    `/api/account/orders/${encodeURIComponent(reference)}/comprobante`,
+    'al obtener el comprobante'
+  );
+}
+
+export async function downloadOrderReceiptByReference(reference: string): Promise<void> {
+  await openPdfBlob(
+    `/api/orders/${encodeURIComponent(reference)}/comprobante`,
+    'al obtener el comprobante'
   );
 }
