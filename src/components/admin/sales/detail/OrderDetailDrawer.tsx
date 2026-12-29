@@ -183,6 +183,12 @@ export function OrderDetailDrawer({
               <span>Subtotal</span>
               <span className="tabular-nums">{formatPesos(detail.subtotalPesos)}</span>
             </div>
+            {(detail.discountPesos ?? 0) > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Descuento</span>
+                <span className="tabular-nums">- {formatPesos(detail.discountPesos ?? 0)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-slate-600">
               <span>IVA</span>
               <span className="tabular-nums">{formatPesos(detail.ivaPesos)}</span>

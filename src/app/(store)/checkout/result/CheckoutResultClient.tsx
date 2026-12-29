@@ -8,6 +8,7 @@ import { useCart } from "@/contexts/CartContext";
 import { getImageDisplayUrl } from "@/lib/products";
 import {
   fetchOrderByReference,
+  readOrderLookupToken,
   type OrderStatusResponse,
 } from "@/lib/payments";
 import { clearCheckoutDraft } from "@/components/checkout/orderSnapshot";
@@ -17,6 +18,7 @@ type Order = OrderStatusResponse["order"];
 
 const POLL_MS = 2500;
 const MAX_POLLS = 12; // ~30s
+const TERMINAL = new Set(["APPROVED", "DECLINED", "VOIDED", "ERROR"]);
 
 export function CheckoutResultClient() {
   const searchParams = useSearchParams();
@@ -30,6 +32,8 @@ export function CheckoutResultClient() {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const clearedRef = useRef(false);
   const pollsRef = useRef(0);
+  const requestSeq = useRef(0);
+  const statusRef = useRef<Order["status"] | null>(null);
 
   const load = useCallback(async () => {
     if (!reference) {
@@ -37,8 +41,14 @@ export function CheckoutResultClient() {
       setLoading(false);
       return;
     }
+    const seq = ++requestSeq.current;
     try {
-      const data = await fetchOrderByReference(reference);
+      const data = await fetchOrderByReference(reference, readOrderLookupToken(reference));
+      if (seq !== requestSeq.current) return;
+      if (statusRef.current && TERMINAL.has(statusRef.current) && data.order.status === "PENDING") {
+        return;
+      }
+      statusRef.current = data.order.status;
       setOrder(data.order);
       setError(null);
 
@@ -46,11 +56,17 @@ export function CheckoutResultClient() {
         clearedRef.current = true;
         clearCart();
         clearCheckoutDraft();
+        try {
+          sessionStorage.removeItem("icoltex_checkout_idempotency");
+        } catch {
+          // ignore
+        }
       }
     } catch (e) {
+      if (seq !== requestSeq.current) return;
       setError(e instanceof Error ? e.message : "No se pudo cargar el pedido.");
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [reference, clearCart]);
 
@@ -148,7 +164,7 @@ export function CheckoutResultClient() {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Resumen</h2>
         <div className="mt-4 space-y-3">
-          {order.items.map((item, idx) => {
+          {(order.items ?? []).map((item, idx) => {
             const imgUrl = item.imageUrl ? getImageDisplayUrl(item.imageUrl) : null;
             return (
               <div
@@ -191,6 +207,12 @@ export function CheckoutResultClient() {
               <span>$ {order.subtotalPesos.toLocaleString("es-CO")}</span>
             </div>
           )}
+          {order.discountPesos != null && order.discountPesos > 0 && (
+            <div className="flex justify-between">
+              <span>Descuento</span>
+              <span>- $ {order.discountPesos.toLocaleString("es-CO")}</span>
+            </div>
+          )}
           {order.ivaPesos != null && order.ivaPesos > 0 && (
             <div className="flex justify-between">
               <span>IVA (19%)</span>
@@ -223,7 +245,10 @@ export function CheckoutResultClient() {
               onClick={() => {
                 setDownloading(true);
                 setDownloadError(null);
-                void downloadOrderReceiptByReference(order.reference)
+                void downloadOrderReceiptByReference(
+                  order.reference,
+                  readOrderLookupToken(order.reference)
+                )
                   .catch((err: unknown) => {
                     setDownloadError(
                       err instanceof Error

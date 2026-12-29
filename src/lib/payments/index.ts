@@ -1,6 +1,8 @@
 export {
   createOrderAndGetWompiCheckout,
   fetchOrderByReference,
+  readOrderLookupToken,
+  storeOrderLookupToken,
   redirectToWompiCheckout,
   type CreateOrderPayload,
   type OrderStatusResponse,

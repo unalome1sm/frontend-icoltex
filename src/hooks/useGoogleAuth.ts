@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { authenticateWithGoogleIdToken } from "@/lib/auth";
+import {
+  authenticateWithGoogleIdToken,
+  type GoogleAuthResponse,
+} from "@/lib/auth";
 
-export function useGoogleAuth(onSuccess?: () => void) {
+export function useGoogleAuth(onSuccess?: (data: GoogleAuthResponse) => void) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -12,8 +15,8 @@ export function useGoogleAuth(onSuccess?: () => void) {
       setError("");
       setLoading(true);
       try {
-        await authenticateWithGoogleIdToken(idToken);
-        onSuccess?.();
+        const data = await authenticateWithGoogleIdToken(idToken);
+        onSuccess?.(data);
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : "Error al iniciar sesión con Google";

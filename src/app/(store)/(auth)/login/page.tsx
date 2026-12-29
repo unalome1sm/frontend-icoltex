@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
@@ -8,9 +8,11 @@ import { apiFetch } from "@/lib/api";
 import { setAuthToken } from "@/lib/auth";
 import { GoogleAuthDivider } from "@/components/auth/google/GoogleAuthDivider";
 import { GoogleSignInButton } from "@/components/auth/google/GoogleSignInButton";
+import { WelcomeDiscountNotice } from "@/components/auth/WelcomeDiscountNotice";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import type { GoogleAuthResponse } from "@/lib/auth";
 
-type Step = "credentials" | "otp";
+type Step = "credentials" | "otp" | "welcome";
 
 function AppleIcon() {
   return (
@@ -28,16 +30,33 @@ export default function LoginPage() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [welcomeCode, setWelcomeCode] = useState("");
+
+  const goToAccount = () => {
+    router.push("/account");
+    router.refresh();
+  };
+
+  const handleGoogleSuccess = (data: GoogleAuthResponse) => {
+    if (data.welcomeDiscountCode) {
+      setWelcomeCode(data.welcomeDiscountCode);
+      setStep("welcome");
+      return;
+    }
+    goToAccount();
+  };
 
   const {
     signInWithGoogle,
     loading: googleLoading,
     error: googleError,
     setError: setGoogleError,
-  } = useGoogleAuth(() => {
-    router.push("/account");
-    router.refresh();
-  });
+  } = useGoogleAuth(handleGoogleSuccess);
+
+  useEffect(() => {
+    const queryEmail = new URLSearchParams(window.location.search).get("email")?.trim();
+    if (queryEmail) setEmail(queryEmail);
+  }, []);
 
   async function handleRequest(e: React.FormEvent) {
     e.preventDefault();
@@ -75,6 +94,17 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (step === "welcome" && welcomeCode) {
+    return (
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex justify-center">
+          <span className="font-serif text-5xl font-semibold text-red-600" aria-hidden>X</span>
+        </div>
+        <WelcomeDiscountNotice code={welcomeCode} onContinue={goToAccount} />
+      </div>
+    );
   }
 
   if (step === "otp") {

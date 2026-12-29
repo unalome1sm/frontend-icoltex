@@ -138,6 +138,12 @@ export function AccountOrderDetail({ reference }: { reference: string }) {
               <span>Subtotal</span>
               <span>{formatAccountPesos(order.subtotalPesos)}</span>
             </p>
+            {(order.discountPesos ?? 0) > 0 && (
+              <p className="flex justify-between">
+                <span>Descuento</span>
+                <span>- {formatAccountPesos(order.discountPesos ?? 0)}</span>
+              </p>
+            )}
             <p className="flex justify-between">
               <span>IVA</span>
               <span>{formatAccountPesos(order.ivaPesos)}</span>

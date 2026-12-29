@@ -7,6 +7,7 @@ export type WompiCheckoutResponse = {
     amountInCents: number;
     total: number;
   };
+  lookupToken: string;
   checkout: {
     reference: string;
     publicKey: string;
@@ -58,6 +59,9 @@ export type CreateOrderPayload = {
     precioMetro: number;
     imageUrl?: string;
   }>;
+  quoteId: string;
+  acceptedTotalPesos: number;
+  idempotencyKey: string;
 };
 
 export async function createOrderAndGetWompiCheckout(
@@ -75,14 +79,15 @@ export type OrderStatusResponse = {
     status: "PENDING" | "APPROVED" | "DECLINED" | "VOIDED" | "ERROR";
     currency: string;
     subtotalPesos?: number;
+    discountPesos?: number;
     ivaPesos?: number;
     shippingCostPesos?: number;
     amountInCents: number;
     total: number;
-    customer: CreateOrderPayload["customer"];
+    customer?: CreateOrderPayload["customer"];
     billing?: CreateOrderPayload["billing"];
-    shipping: CreateOrderPayload["shipping"];
-    items: Array<{
+    shipping?: CreateOrderPayload["shipping"];
+    items?: Array<{
       productId: string;
       nombre: string;
       quantity: number;
@@ -100,11 +105,36 @@ export type OrderStatusResponse = {
   };
 };
 
+export function orderLookupStorageKey(reference: string): string {
+  return `icoltex_order_lookup_${reference}`;
+}
+
+export function readOrderLookupToken(reference: string): string | undefined {
+  try {
+    return sessionStorage.getItem(orderLookupStorageKey(reference))?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function storeOrderLookupToken(reference: string, token: string): void {
+  try {
+    sessionStorage.setItem(orderLookupStorageKey(reference), token);
+    sessionStorage.setItem("icoltex_pending_order_ref", reference);
+  } catch {
+    // ignore
+  }
+}
+
 export async function fetchOrderByReference(
   reference: string,
+  lookupToken?: string,
 ): Promise<OrderStatusResponse> {
   return apiFetch<OrderStatusResponse>(
     `/api/orders/${encodeURIComponent(reference)}`,
+    lookupToken
+      ? { headers: { "x-order-lookup-token": lookupToken } }
+      : undefined,
   );
 }
 

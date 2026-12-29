@@ -69,6 +69,7 @@ export type AdminOrderDetail = {
     meters: number;
   }>;
   subtotalPesos: number;
+  discountPesos?: number;
   ivaPesos: number;
   shippingCostPesos: number;
   totalPesos: number;

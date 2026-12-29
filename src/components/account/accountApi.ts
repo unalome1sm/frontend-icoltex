@@ -31,6 +31,7 @@ export type AccountOrderDetail = AccountOrderSummary & {
   paymentStatus: string;
   sapDocNum?: string;
   subtotalPesos: number;
+  discountPesos?: number;
   ivaPesos: number;
   shippingCostPesos: number;
   tccRemesa?: string;
@@ -111,11 +112,18 @@ export async function fetchAccountOrder(reference: string) {
   );
 }
 
-async function openPdfBlob(path: string, fallbackError: string): Promise<void> {
+async function openPdfBlob(
+  path: string,
+  fallbackError: string,
+  extraHeaders?: Record<string, string>
+): Promise<void> {
   const url = getApiUrl(path);
   const res = await fetch(url, {
     credentials: 'include',
-    headers: getAuthHeaders(),
+    headers: {
+      ...(getAuthHeaders() as Record<string, string>),
+      ...extraHeaders,
+    },
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -136,9 +144,13 @@ export async function downloadAccountOrderReceipt(reference: string): Promise<vo
   );
 }
 
-export async function downloadOrderReceiptByReference(reference: string): Promise<void> {
+export async function downloadOrderReceiptByReference(
+  reference: string,
+  lookupToken?: string
+): Promise<void> {
   await openPdfBlob(
     `/api/orders/${encodeURIComponent(reference)}/comprobante`,
-    'al obtener el comprobante'
+    'al obtener el comprobante',
+    lookupToken ? { 'x-order-lookup-token': lookupToken } : undefined
   );
 }

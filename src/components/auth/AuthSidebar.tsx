@@ -9,10 +9,12 @@ import { setAuthToken } from "@/lib/auth";
 import { useAuthSidebar } from "@/contexts/AuthSidebarContext";
 import { GoogleAuthDivider } from "@/components/auth/google/GoogleAuthDivider";
 import { GoogleSignInButton } from "@/components/auth/google/GoogleSignInButton";
+import { WelcomeDiscountNotice } from "@/components/auth/WelcomeDiscountNotice";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import type { GoogleAuthResponse } from "@/lib/auth";
 
 type LoginStep = "credentials" | "otp";
-type RegisterStep = "email" | "otp" | "password";
+type RegisterStep = "email" | "otp" | "password" | "welcome";
 
 function AppleIcon() {
   return (
@@ -29,7 +31,7 @@ const btnPrimaryClass =
 
 export function AuthSidebar() {
   const router = useRouter();
-  const { isOpen, mode, closeAuth, setMode } = useAuthSidebar();
+  const { isOpen, mode, initialEmail, closeAuth, setMode } = useAuthSidebar();
 
   // Login state
   const [loginStep, setLoginStep] = useState<LoginStep>("credentials");
@@ -48,6 +50,7 @@ export function AuthSidebar() {
   const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState("");
+  const [welcomeCode, setWelcomeCode] = useState("");
 
   // Reset body scroll when open/close
   useEffect(() => {
@@ -67,12 +70,43 @@ export function AuthSidebar() {
     router.refresh();
   };
 
+  const showWelcomeOrContinue = (code?: string) => {
+    if (code) {
+      setWelcomeCode(code);
+      setRegStep("welcome");
+      setMode("register");
+      return;
+    }
+    handleAuthSuccess();
+  };
+
+  const handleGoogleSuccess = (data: GoogleAuthResponse) => {
+    showWelcomeOrContinue(data.welcomeDiscountCode);
+  };
+
   const {
     signInWithGoogle,
     loading: googleLoading,
     error: googleError,
     setError: setGoogleError,
-  } = useGoogleAuth(handleAuthSuccess);
+  } = useGoogleAuth(handleGoogleSuccess);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setLoginStep("credentials");
+    setLoginEmail(initialEmail);
+    setLoginPassword("");
+    setLoginCode("");
+    setLoginError("");
+    setRegStep("email");
+    setRegEmail(initialEmail);
+    setRegNombre("");
+    setRegCode("");
+    setRegPassword("");
+    setRegConfirmPassword("");
+    setRegError("");
+    setWelcomeCode("");
+  }, [isOpen, initialEmail]);
 
   // —— Login ——
   async function handleLoginRequest(e: FormEvent) {
@@ -145,12 +179,12 @@ export function AuthSidebar() {
     }
     setRegLoading(true);
     try {
-      const data = await apiFetch<{ token?: string }>("/api/auth/register/verify", {
+      const data = await apiFetch<{ token?: string; welcomeDiscountCode?: string }>("/api/auth/register/verify", {
         method: "POST",
         body: { email: regEmail, code: regCode, password: regPassword, confirmPassword: regConfirmPassword, nombre: regNombre || undefined },
       });
       if (data.token) setAuthToken(data.token);
-      handleAuthSuccess();
+      showWelcomeOrContinue(data.welcomeDiscountCode);
     } catch (err: unknown) {
       setRegError(err instanceof Error ? err.message : "Error al crear la cuenta");
     } finally {
@@ -221,9 +255,11 @@ export function AuthSidebar() {
                 googleError={googleError}
                 onGoogleError={setGoogleError}
               />
+            ) : welcomeCode && regStep === "welcome" ? (
+              <WelcomeDiscountNotice code={welcomeCode} onContinue={handleAuthSuccess} />
             ) : (
               <RegisterContent
-                step={regStep}
+                step={regStep === "welcome" ? "email" : regStep}
                 email={regEmail}
                 setEmail={setRegEmail}
                 nombre={regNombre}
@@ -428,7 +464,7 @@ function RegisterContent({
   googleError,
   onGoogleError,
 }: {
-  step: RegisterStep;
+  step: Exclude<RegisterStep, "welcome">;
   email: string;
   setEmail: (v: string) => void;
   nombre: string;

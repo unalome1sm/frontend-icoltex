@@ -13,6 +13,7 @@ import {
   createOrderAndGetWompiCheckout,
   fetchShippingQuote,
   redirectToWompiCheckout,
+  storeOrderLookupToken,
   type ShippingQuoteResponse,
 } from "@/lib/payments";
 import { CheckoutIdentityForm } from "./steps/CheckoutIdentityForm";
@@ -42,6 +43,22 @@ const MEASURE_LABELS: Record<CartItem["measure"], string> = {
   rollo: "rollo",
   peso: "kg",
 };
+
+function checkoutAttemptKey(fingerprint: string): string {
+  const storageKey = "icoltex_checkout_idempotency";
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { fingerprint?: string; key?: string };
+      if (parsed.fingerprint === fingerprint && parsed.key) return parsed.key;
+    }
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, JSON.stringify({ fingerprint, key }));
+    return key;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
 
 type ProfilePrefill = {
   email?: string;
@@ -108,8 +125,6 @@ export function CheckoutContent() {
   const { user, isAuthenticated, loading: authLoading } = useAuth();
 
   const [stepOpen, setStepOpen] = useState<Step>(1);
-  const [promoOpen, setPromoOpen] = useState(false);
-  const [promoCode, setPromoCode] = useState("");
   const [personal, setPersonal] = useState<PersonalData>(EMPTY_PERSONAL);
   const [billing, setBilling] = useState<BillingData>(EMPTY_BILLING);
   const [shipping, setShipping] = useState<ShippingData>(EMPTY_SHIPPING);
@@ -275,6 +290,8 @@ export function CheckoutContent() {
         try {
           const quote = await fetchShippingQuote({
             codigoDane: destinationDane,
+            tipoDocumento: personal.tipoDocumento,
+            numeroDocumento: personal.numeroDocumento,
             items: items.map((item) => ({
               productId: item.productId,
               quantity: item.quantity,
@@ -308,7 +325,15 @@ export function CheckoutContent() {
     }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [isHydrated, items, shippingReady, destinationDane]);
+  }, [
+    isHydrated,
+    items,
+    shippingReady,
+    destinationDane,
+    isAuthenticated,
+    personal.tipoDocumento,
+    personal.numeroDocumento,
+  ]);
 
   const handleConfirm = useCallback(async () => {
     const pErr = validatePersonal(personal);
@@ -349,10 +374,21 @@ export function CheckoutContent() {
     setPaymentError(null);
     try {
       const resolved = resolveCheckoutSubmission(personal, billing, shipping);
-      const { checkout } = await createOrderAndGetWompiCheckout({
+      const fingerprint = [
+        destinationDane,
+        ...items.map((item) => `${item.productId}|${item.measure}|${item.quantity}`),
+      ].join(";");
+      const idempotencyKey = checkoutAttemptKey(fingerprint);
+      const acceptedTotalPesos =
+        shippingQuote.totalPesos ??
+        shippingQuote.subtotalPesos + shippingQuote.ivaPesos + shippingQuote.shippingCostPesos;
+      const { checkout, lookupToken, order } = await createOrderAndGetWompiCheckout({
         customer: resolved.customer,
         billing: resolved.billing,
         shipping: resolved.shipping,
+        quoteId: shippingQuote.quoteId,
+        acceptedTotalPesos,
+        idempotencyKey,
         items: items.map((item) => ({
           productId: item.productId,
           nombre: item.nombre,
@@ -363,6 +399,7 @@ export function CheckoutContent() {
           imageUrl: item.imageUrl,
         })),
       });
+      storeOrderLookupToken(order.reference, lookupToken);
       // Keep cart until APPROVED on /checkout/result (webhook is source of truth).
       redirectToWompiCheckout(checkout);
     } catch (e) {
@@ -372,10 +409,23 @@ export function CheckoutContent() {
         e && typeof e === "object" && "code" in e
           ? String((e as { code?: string }).code || "")
           : "";
+      const payload =
+        e && typeof e === "object" && "payload" in e
+          ? ((e as { payload?: { quote?: ShippingQuoteResponse } }).payload ?? {})
+          : {};
       if (code === "NO_DISPATCHABLE_WAREHOUSE") {
         setWarehouseModal(message);
         setQuoteError(message);
         setShippingQuote(null);
+      } else if (
+        (code === "QUOTE_CHANGED" || code === "QUOTE_EXPIRED" || code === "QUOTE_MISMATCH") &&
+        payload.quote
+      ) {
+        setShippingQuote({
+          ...shippingQuote,
+          ...payload.quote,
+        });
+        setPaymentError(message);
       } else {
         setPaymentError(message);
       }
@@ -390,6 +440,7 @@ export function CheckoutContent() {
     quoting,
     shippingQuote,
     quoteError,
+    destinationDane,
   ]);
 
   if (!isHydrated) {
@@ -417,12 +468,13 @@ export function CheckoutContent() {
     );
   }
 
-  const discount = 0;
-  const subtotalNet = Math.max(0, subtotal - discount);
-  const ivaPesos = shippingQuote?.ivaPesos ?? computeIvaPesos(subtotalNet);
+  const displaySubtotal = shippingQuote?.subtotalPesos ?? subtotal;
+  const discountPesos = shippingQuote?.discountPesos ?? 0;
+  const ivaPesos = shippingQuote?.ivaPesos ?? computeIvaPesos(displaySubtotal);
   const shippingCostPesos = shippingQuote?.shippingCostPesos ?? 0;
   const shippingWaived = shippingQuote?.shippingWaived === true;
-  const total = subtotalNet + ivaPesos + shippingCostPesos;
+  const total =
+    shippingQuote?.totalPesos ?? displaySubtotal - discountPesos + ivaPesos + shippingCostPesos;
 
   return (
     <div className="space-y-8">
@@ -516,50 +568,17 @@ export function CheckoutContent() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-slate-900">Resumen de compra</h2>
 
-            <div className="mt-4 border-b border-slate-200 pb-4">
-              <button
-                type="button"
-                onClick={() => setPromoOpen(!promoOpen)}
-                className="flex w-full items-center justify-between text-sm text-slate-700 hover:text-slate-900"
-              >
-                <span>¿Tienes un código promocional?</span>
-                {promoOpen ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
-              {promoOpen && (
-                <div className="mt-3 flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Código"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
-                  />
-                  <button
-                    type="button"
-                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Aplicar
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 text-sm">
+            <div className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between text-slate-700">
                 <span>Subtotal</span>
-                <span>$ {subtotal.toLocaleString("es-CO")}</span>
+                <span>$ {displaySubtotal.toLocaleString("es-CO")}</span>
               </div>
-              <div className="flex justify-between text-slate-700">
-                <span>Descuentos</span>
-                <span className={discount > 0 ? "text-green-600" : ""}>
-                  $ {discount > 0 ? "- " : ""}
-                  {discount.toLocaleString("es-CO")}
-                </span>
-              </div>
+              {discountPesos > 0 && (
+                <div className="flex justify-between text-slate-700">
+                  <span>Descuento de bienvenida (10%)</span>
+                  <span>- $ {discountPesos.toLocaleString("es-CO")}</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-700">
                 <span>IVA (19%)</span>
                 <span>$ {ivaPesos.toLocaleString("es-CO")}</span>

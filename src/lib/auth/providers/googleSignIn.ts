@@ -6,6 +6,7 @@ export type GoogleAuthResponse = {
   token?: string;
   user?: { id: string; email: string; nombre?: string };
   isNewUser?: boolean;
+  welcomeDiscountCode?: string;
 };
 
 export async function authenticateWithGoogleIdToken(

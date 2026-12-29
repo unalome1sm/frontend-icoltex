@@ -61,7 +61,11 @@ export async function apiFetch<T = unknown>(
   if (!res.ok) {
     const err = new Error(data?.error || data?.message || `Error ${res.status}`) as Error & {
       code?: string;
+      status?: number;
+      payload?: Record<string, unknown>;
     };
+    err.status = res.status;
+    if (data && typeof data === 'object') err.payload = data as Record<string, unknown>;
     if (typeof data?.code === 'string') err.code = data.code;
     throw err;
   }

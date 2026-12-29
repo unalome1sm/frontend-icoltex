@@ -4,10 +4,15 @@ import { createContext, useContext, useState, useCallback, type ReactNode } from
 
 type AuthMode = "login" | "register";
 
+type OpenAuthOptions = {
+  email?: string;
+};
+
 type AuthSidebarContextValue = {
   isOpen: boolean;
   mode: AuthMode | null;
-  openAuth: (mode: AuthMode) => void;
+  initialEmail: string;
+  openAuth: (mode: AuthMode, options?: OpenAuthOptions) => void;
   closeAuth: () => void;
   setMode: (mode: AuthMode) => void;
 };
@@ -17,15 +22,18 @@ const AuthSidebarContext = createContext<AuthSidebarContextValue | null>(null);
 export function AuthSidebarProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setModeState] = useState<AuthMode | null>(null);
+  const [initialEmail, setInitialEmail] = useState("");
 
-  const openAuth = useCallback((m: AuthMode) => {
+  const openAuth = useCallback((m: AuthMode, options?: OpenAuthOptions) => {
     setModeState(m);
+    setInitialEmail(options?.email?.trim() || "");
     setIsOpen(true);
   }, []);
 
   const closeAuth = useCallback(() => {
     setIsOpen(false);
     setModeState(null);
+    setInitialEmail("");
   }, []);
 
   const setMode = useCallback((m: AuthMode) => {
@@ -34,7 +42,7 @@ export function AuthSidebarProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthSidebarContext.Provider
-      value={{ isOpen, mode, openAuth, closeAuth, setMode }}
+      value={{ isOpen, mode, initialEmail, openAuth, closeAuth, setMode }}
     >
       {children}
     </AuthSidebarContext.Provider>
