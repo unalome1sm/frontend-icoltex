@@ -104,9 +104,16 @@ export function CheckoutResultClient() {
           ? "Pago rechazado"
           : "No se pudo completar el pago";
 
+  const billingEmail =
+    order.customer?.emailFacturacion?.trim() ||
+    order.customer?.email?.trim() ||
+    "";
+
   const statusHint =
     order.status === "APPROVED"
-      ? "Tu pedido quedó confirmado. Te contactaremos con los detalles de envío."
+      ? billingEmail
+        ? `Tu pedido quedó confirmado. El comprobante se envió al correo de facturación ${billingEmail}. Te contactaremos con los detalles de envío.`
+        : "Tu pedido quedó confirmado. El comprobante se envió al correo de facturación. Te contactaremos con los detalles de envío."
       : order.status === "PENDING"
         ? "Wompi aún está confirmando la transacción. Esta página se actualiza sola."
         : order.statusMessage ||
