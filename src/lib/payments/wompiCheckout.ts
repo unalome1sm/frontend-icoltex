@@ -14,6 +14,7 @@ export type WompiCheckoutResponse = {
     currency: string;
     amountInCents: number;
     integritySignature: string;
+    expirationTime?: string;
     redirectUrl: string;
     checkoutUrl: string;
     env: "sandbox" | "production";
@@ -155,6 +156,7 @@ export function redirectToWompiCheckout(
     "amount-in-cents": String(checkout.amountInCents),
     reference: checkout.reference,
     "signature:integrity": checkout.integritySignature,
+    "expiration-time": checkout.expirationTime ?? "",
   };
 
   if (checkout.redirectUrl && isSafeWompiRedirectUrl(checkout.redirectUrl)) {

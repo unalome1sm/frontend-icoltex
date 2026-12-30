@@ -155,9 +155,19 @@ export function AdminSales({
       await loadList();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al actualizar estado');
+      // A failed dispatch may have left the order waiting for reconciliation.
+      const refreshed = await fetchAdminOrderDetail(selectedRef).catch(() => null);
+      if (refreshed) {
+        setDetail((current) => (current?.reference === refreshed.reference ? refreshed : current));
+      }
     } finally {
       setAdvancing(false);
     }
+  }
+
+  function handleReconciled(updated: AdminOrderDetail) {
+    setDetail((current) => (current?.reference === updated.reference ? updated : current));
+    void loadList();
   }
 
   async function handleCancelDispatch() {
@@ -228,6 +238,7 @@ export function AdminSales({
             }}
             onAdvance={(s) => void handleAdvance(s)}
             onCancelDispatch={() => void handleCancelDispatch()}
+            onReconciled={handleReconciled}
           />
         )}
       </div>

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { Percent, Truck, Tag } from "lucide-react";
 import { useState, useEffect } from "react";
+import { FREE_SHIPPING_SUBTOTAL_PESOS } from "@/lib/payments";
 
 const PROMO_BAR_BG = "#E5DFDF";
 const ROTATE_INTERVAL_MS = 5000;
+const FREE_SHIPPING_LABEL = `$${FREE_SHIPPING_SUBTOTAL_PESOS.toLocaleString("es-CO")}`;
 
 type PromoLink = { label: string; href: string };
 
@@ -18,7 +20,7 @@ const PROMOS: {
   {
     id: 1,
     icon: Percent,
-    text: "Envíos gratis por compras superiores a $$$",
+    text: `Envío gratis en compras desde ${FREE_SHIPPING_LABEL} antes de IVA`,
     // /terminos-y-condiciones — página pendiente
     link: null,
   },

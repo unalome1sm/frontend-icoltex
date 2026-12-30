@@ -1,5 +1,4 @@
 export {
-  createOrderAndGetWompiCheckout,
   fetchOrderByReference,
   readOrderLookupToken,
   storeOrderLookupToken,
@@ -8,6 +7,13 @@ export {
   type OrderStatusResponse,
   type WompiCheckoutResponse,
 } from "./wompiCheckout";
+
+export {
+  finishCheckoutAttempt,
+  submitCheckoutAttempt,
+  type CheckoutAttemptPayload,
+  type CheckoutAttemptResult,
+} from "./checkoutAttempt";
 
 export {
   fetchShippingQuote,

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useCart, type CartItem } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,10 +11,10 @@ import { getApiUrl, getAuthHeaders } from "@/lib/api";
 import { getImageDisplayUrl } from "@/lib/products";
 import {
   computeIvaPesos,
-  createOrderAndGetWompiCheckout,
   fetchShippingQuote,
   redirectToWompiCheckout,
   storeOrderLookupToken,
+  submitCheckoutAttempt,
   type ShippingQuoteResponse,
 } from "@/lib/payments";
 import { CheckoutIdentityForm } from "./steps/CheckoutIdentityForm";
@@ -43,22 +44,6 @@ const MEASURE_LABELS: Record<CartItem["measure"], string> = {
   rollo: "rollo",
   peso: "kg",
 };
-
-function checkoutAttemptKey(fingerprint: string): string {
-  const storageKey = "icoltex_checkout_idempotency";
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { fingerprint?: string; key?: string };
-      if (parsed.fingerprint === fingerprint && parsed.key) return parsed.key;
-    }
-    const key = crypto.randomUUID();
-    sessionStorage.setItem(storageKey, JSON.stringify({ fingerprint, key }));
-    return key;
-  } catch {
-    return crypto.randomUUID();
-  }
-}
 
 type ProfilePrefill = {
   email?: string;
@@ -123,6 +108,8 @@ function AccordionHeader({
 export function CheckoutContent() {
   const { items, subtotal, isHydrated, removeItem } = useCart();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const userId = user?.id;
+  const router = useRouter();
 
   const [stepOpen, setStepOpen] = useState<Step>(1);
   const [personal, setPersonal] = useState<PersonalData>(EMPTY_PERSONAL);
@@ -140,6 +127,7 @@ export function CheckoutContent() {
   const [quoting, setQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [warehouseModal, setWarehouseModal] = useState<string | null>(null);
+  const [quoteVersion, setQuoteVersion] = useState(0);
   const quoteRequestId = useRef(0);
 
   useEffect(() => {
@@ -333,6 +321,7 @@ export function CheckoutContent() {
     isAuthenticated,
     personal.tipoDocumento,
     personal.numeroDocumento,
+    quoteVersion,
   ]);
 
   const handleConfirm = useCallback(async () => {
@@ -374,21 +363,15 @@ export function CheckoutContent() {
     setPaymentError(null);
     try {
       const resolved = resolveCheckoutSubmission(personal, billing, shipping);
-      const fingerprint = [
-        destinationDane,
-        ...items.map((item) => `${item.productId}|${item.measure}|${item.quantity}`),
-      ].join(";");
-      const idempotencyKey = checkoutAttemptKey(fingerprint);
       const acceptedTotalPesos =
         shippingQuote.totalPesos ??
         shippingQuote.subtotalPesos + shippingQuote.ivaPesos + shippingQuote.shippingCostPesos;
-      const { checkout, lookupToken, order } = await createOrderAndGetWompiCheckout({
+      const result = await submitCheckoutAttempt({
         customer: resolved.customer,
         billing: resolved.billing,
         shipping: resolved.shipping,
         quoteId: shippingQuote.quoteId,
         acceptedTotalPesos,
-        idempotencyKey,
         items: items.map((item) => ({
           productId: item.productId,
           nombre: item.nombre,
@@ -398,7 +381,12 @@ export function CheckoutContent() {
           precioMetro: item.precioMetro,
           imageUrl: item.imageUrl,
         })),
-      });
+      }, userId);
+      if (result.status === "already_paid") {
+        router.push(`/checkout/result?reference=${encodeURIComponent(result.reference)}`);
+        return;
+      }
+      const { checkout, lookupToken, order } = result.response;
       storeOrderLookupToken(order.reference, lookupToken);
       // Keep cart until APPROVED on /checkout/result (webhook is source of truth).
       redirectToWompiCheckout(checkout);
@@ -426,6 +414,10 @@ export function CheckoutContent() {
           ...payload.quote,
         });
         setPaymentError(message);
+      } else if (code === "QUOTE_EXPIRED" || code === "QUOTE_MISMATCH") {
+        setShippingQuote(null);
+        setQuoteVersion((version) => version + 1);
+        setPaymentError("Actualizamos la cotización. Revisa el total y confirma de nuevo.");
       } else {
         setPaymentError(message);
       }
@@ -440,7 +432,8 @@ export function CheckoutContent() {
     quoting,
     shippingQuote,
     quoteError,
-    destinationDane,
+    userId,
+    router,
   ]);
 
   if (!isHydrated) {

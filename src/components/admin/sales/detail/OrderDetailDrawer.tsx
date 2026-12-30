@@ -12,6 +12,7 @@ import {
   type AdminOrderDetail,
   type FulfillmentStatus,
 } from '../salesApi';
+import { DispatchReconciliationPanel } from './DispatchReconciliationPanel';
 
 function formatPesos(value: number) {
   return new Intl.NumberFormat('es-CO', {
@@ -26,7 +27,7 @@ function formatPaidLabel(detail: AdminOrderDetail) {
     if (detail.paymentStatus === 'PENDING') return 'Pago pendiente';
     return detail.statusMessage || 'Sin pago aprobado';
   }
-  const d = new Date(detail.updatedAt);
+  const d = new Date(detail.paidAt ?? detail.createdAt);
   const time = new Intl.DateTimeFormat('es-CO', {
     hour: '2-digit',
     minute: '2-digit',
@@ -54,6 +55,7 @@ export function OrderDetailDrawer({
   onClose,
   onAdvance,
   onCancelDispatch,
+  onReconciled,
 }: {
   detail: AdminOrderDetail | null;
   loading: boolean;
@@ -63,6 +65,7 @@ export function OrderDetailDrawer({
   onClose: () => void;
   onAdvance: (status: FulfillmentStatus) => void;
   onCancelDispatch: () => void;
+  onReconciled: (detail: AdminOrderDetail) => void;
 }) {
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState('');
@@ -136,6 +139,24 @@ export function OrderDetailDrawer({
 
       {detail && (
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+          {detail.welcomeDiscountReview && (
+            <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <strong>Revisar descuento:</strong> {detail.welcomeDiscountReview.reason}
+              {detail.welcomeDiscountReview.conflictReference
+                ? ` (${detail.welcomeDiscountReview.conflictReference})`
+                : ''}
+              .
+            </p>
+          )}
+
+          {detail.tccDispatchStatus === 'reconciliation' && (
+            <DispatchReconciliationPanel
+              key={detail.reference}
+              detail={detail}
+              onResolved={onReconciled}
+            />
+          )}
+
           {detail.nextFulfillmentStatus && detail.nextFulfillmentLabel && (
             <button
               type="button"
@@ -244,8 +265,20 @@ export function OrderDetailDrawer({
             {detail.tccNovedad?.descripcion && (
               <p className="mt-1 text-xs text-amber-700">Novedad: {detail.tccNovedad.descripcion}</p>
             )}
-            {detail.tccDispatchError && (
+            {detail.tccDispatchError && detail.tccDispatchStatus !== 'reconciliation' && (
               <p className="mt-1 text-xs text-red-600">{detail.tccDispatchError}</p>
+            )}
+            {detail.tccLastReconciliation && (
+              <p className="mt-1 break-words text-xs text-slate-500">
+                {detail.tccLastReconciliation.action === 'link'
+                  ? `Guía ${detail.tccLastReconciliation.remesa} registrada manualmente`
+                  : 'Guía nueva autorizada'}{' '}
+                por {detail.tccLastReconciliation.adminEmail} el{' '}
+                {new Date(detail.tccLastReconciliation.at).toLocaleString('es-CO', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+              </p>
             )}
             {detail.tccRemesa && (
               <button
@@ -376,11 +409,17 @@ export function OrderDetailDrawer({
                 >
                   {resendingReceipt ? 'Reenviando…' : 'Reenviar comprobante'}
                 </button>
-                {invoiceEmailError && (
-                  <p className="text-xs text-red-600">
-                    El último envío del comprobante falló: {invoiceEmailError}
-                  </p>
-                )}
+                {invoiceEmailError &&
+                  (detail.invoiceEmailStatus === 'uncertain' ? (
+                    <p className="text-xs text-amber-700">
+                      No se pudo confirmar si el comprobante llegó ({invoiceEmailError}). Verifica
+                      con el cliente antes de reenviarlo.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-red-600">
+                      El último envío del comprobante falló: {invoiceEmailError}
+                    </p>
+                  ))}
                 {receiptNotice && (
                   <p className="text-xs text-emerald-700">{receiptNotice}</p>
                 )}

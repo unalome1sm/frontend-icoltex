@@ -35,6 +35,7 @@ export type AdminOrderDetail = {
   reference: string;
   createdAt: string;
   updatedAt: string;
+  paidAt?: string;
   paymentStatus: string;
   fulfillmentStatus: FulfillmentStatus | null;
   uiStatus: Exclude<SalesTab, 'all'>;
@@ -70,6 +71,7 @@ export type AdminOrderDetail = {
   }>;
   subtotalPesos: number;
   discountPesos?: number;
+  welcomeDiscountReview?: { reason: string; conflictReference?: string };
   ivaPesos: number;
   shippingCostPesos: number;
   totalPesos: number;
@@ -79,6 +81,14 @@ export type AdminOrderDetail = {
   tccRemesa?: string;
   tccDispatchStatus?: string;
   tccDispatchError?: string;
+  tccDispatchAttemptAt?: string;
+  tccUnconfirmedRemesa?: string;
+  tccLastReconciliation?: {
+    action: 'link' | 'authorize_new';
+    remesa?: string;
+    adminEmail: string;
+    at: string;
+  };
   originWarehouse?: string;
   originWarehouseName?: string;
   tccLastStatusCode?: string;
@@ -86,6 +96,7 @@ export type AdminOrderDetail = {
   tccNovedad?: { codigo?: string; descripcion?: string; fecha?: string };
   sapDocNum?: string;
   invoiceEmailError?: string;
+  invoiceEmailStatus?: 'sending' | 'sent' | 'failed' | 'uncertain';
 };
 
 export type AdminOrdersListResponse = {
@@ -146,6 +157,25 @@ export async function cancelOrderDispatch(
   return apiFetch<AdminOrderDetail>(
     `/api/admin/orders/${encodeURIComponent(reference)}/anular-guia`,
     { method: 'POST' }
+  );
+}
+
+export async function linkDispatchGuide(
+  reference: string,
+  guide: string
+): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(
+    `/api/admin/orders/${encodeURIComponent(reference)}/conciliar-guia`,
+    { method: 'POST', body: { remesa: guide } }
+  );
+}
+
+export async function authorizeNewDispatchGuide(
+  reference: string
+): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(
+    `/api/admin/orders/${encodeURIComponent(reference)}/autorizar-guia`,
+    { method: 'POST', body: { confirmedNotCreated: true } }
   );
 }
 

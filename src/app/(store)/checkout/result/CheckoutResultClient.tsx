@@ -8,6 +8,7 @@ import { useCart } from "@/contexts/CartContext";
 import { getImageDisplayUrl } from "@/lib/products";
 import {
   fetchOrderByReference,
+  finishCheckoutAttempt,
   readOrderLookupToken,
   type OrderStatusResponse,
 } from "@/lib/payments";
@@ -52,15 +53,14 @@ export function CheckoutResultClient() {
       setOrder(data.order);
       setError(null);
 
+      if (TERMINAL.has(data.order.status)) {
+        finishCheckoutAttempt(data.order.reference);
+      }
+
       if (data.order.status === "APPROVED" && !clearedRef.current) {
         clearedRef.current = true;
         clearCart();
         clearCheckoutDraft();
-        try {
-          sessionStorage.removeItem("icoltex_checkout_idempotency");
-        } catch {
-          // ignore
-        }
       }
     } catch (e) {
       if (seq !== requestSeq.current) return;
