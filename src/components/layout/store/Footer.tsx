@@ -11,7 +11,7 @@ import {
 
 const RECURSOS_LINKS = [
   { label: "Buscar tienda", href: "/stores" },
-  { label: "Regístrate para recibir correos", href: "/" },
+  { label: "Obtén 10% de descuento", href: "/#descuento-bienvenida" },
   // { label: "Eventos Icoltex", href: "/eventos" },
   { label: "Blog", href: "/blog" },
 ];

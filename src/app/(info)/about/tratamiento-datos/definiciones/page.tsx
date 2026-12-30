@@ -70,6 +70,18 @@ export default function TratamientoDatosDefinicionesPage() {
             Cualquier operación sobre datos personales, como recolección,
             almacenamiento, uso, circulación o supresión.
           </li>
+          <li>
+            <span className="font-medium text-slate-900">Transferencia:</span>{" "}
+            Tiene lugar cuando el Responsable y/o Encargado del Tratamiento de datos personales,
+            ubicado en Colombia, envía la información o los datos personales a un receptor, que a
+            su vez es Responsable del Tratamiento y se encuentra dentro o fuera del país.
+          </li>
+          <li>
+            <span className="font-medium text-slate-900">Transmisión:</span>{" "}
+            Tratamiento de datos personales que implica la comunicación de los mismos dentro o
+            fuera del territorio de la República de Colombia cuando tenga por objeto la
+            realización de un Tratamiento por el Encargado por cuenta del Responsable.
+          </li>
         </ul>
       </div>
     </article>

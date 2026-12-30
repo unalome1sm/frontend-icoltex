@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { AdminCatalogGroupThumbnail } from '@/components/admin/catalog';
 import {
@@ -73,10 +73,18 @@ export function OrderDetailDrawer({
   const [receiptError, setReceiptError] = useState('');
   const [resendingReceipt, setResendingReceipt] = useState(false);
   const [receiptNotice, setReceiptNotice] = useState('');
-  const [invoiceEmailError, setInvoiceEmailError] = useState('');
+  const [invoiceEmailError, setInvoiceEmailError] = useState(detail?.invoiceEmailError ?? '');
   const [confirmCancel, setConfirmCancel] = useState(false);
 
-  useEffect(() => {
+  const detailKey = JSON.stringify([
+    detail?.reference,
+    detail?.tccRemesa,
+    detail?.fulfillmentStatus,
+    detail?.invoiceEmailError,
+  ]);
+  const [prevDetailKey, setPrevDetailKey] = useState(detailKey);
+  if (detailKey !== prevDetailKey) {
+    setPrevDetailKey(detailKey);
     setPrintError('');
     setPrinting(false);
     setPrintingReceipt(false);
@@ -85,7 +93,7 @@ export function OrderDetailDrawer({
     setReceiptNotice('');
     setInvoiceEmailError(detail?.invoiceEmailError ?? '');
     setConfirmCancel(false);
-  }, [detail?.reference, detail?.tccRemesa, detail?.fulfillmentStatus, detail?.invoiceEmailError]);
+  }
 
   if (!detail && !loading) return null;
 

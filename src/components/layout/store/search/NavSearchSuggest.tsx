@@ -41,9 +41,13 @@ export function NavSearchSuggest({
   const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query), DEBOUNCE_MS);
+    if (query === debouncedQuery) return;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query);
+      setActiveIndex(-1);
+    }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, debouncedQuery]);
 
   const groups = useMemo(
     () => getNavSearchSuggestions(debouncedQuery, meta),
@@ -53,10 +57,6 @@ export function NavSearchSuggest({
   const flat = useMemo(() => flattenNavSearchSuggestions(groups), [groups]);
   const hasSuggestions = flat.length > 0;
   const showPanel = open && debouncedQuery.trim().length >= 2 && hasSuggestions;
-
-  useEffect(() => {
-    setActiveIndex(-1);
-  }, [debouncedQuery]);
 
   useEffect(() => {
     function onPointerDown(e: MouseEvent) {
@@ -179,6 +179,7 @@ export function NavSearchSuggest({
         onKeyDown={handleKeyDown}
         placeholder="Buscar productos o tiendas..."
         className={inputClassName}
+        role="combobox"
         aria-label="Buscar productos o tiendas"
         aria-autocomplete="list"
         aria-controls={listboxId}

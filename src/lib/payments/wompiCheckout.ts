@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import type { ConsentPayload } from "@/lib/privacy";
 
 export type WompiCheckoutResponse = {
   order: {
@@ -63,6 +64,8 @@ export type CreateOrderPayload = {
   quoteId: string;
   acceptedTotalPesos: number;
   idempotencyKey: string;
+  /** Outside `customer`, whose fields feed the idempotency fingerprint. */
+  consent?: ConsentPayload;
 };
 
 export async function createOrderAndGetWompiCheckout(

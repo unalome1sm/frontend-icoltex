@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X } from "lucide-react";
 import { BannerCarousel } from "@/components/home";
@@ -40,6 +40,28 @@ function filtersToQuery(filters: ShopFilterState, page: number) {
   };
 }
 
+type CatalogQuery = ReturnType<typeof filtersToQuery>;
+
+type CatalogPagination = { page: number; limit: number; total: number; totalPages: number };
+
+type CatalogResult = {
+  queryKey: string | null;
+  products: ProductCardData[];
+  pagination: CatalogPagination;
+};
+
+function pageFromSearchParams(sp: URLSearchParams) {
+  return Math.max(1, Number(sp.get("page")) || 1);
+}
+
+/** Canonical form of a catalog URL, used to recognize our own URL updates. */
+function catalogUrlKey(sp: URLSearchParams) {
+  return shopFiltersToSearchParams(
+    shopFiltersFromSearchParams(sp),
+    pageFromSearchParams(sp),
+  ).toString();
+}
+
 export function ShopPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -50,22 +72,27 @@ export function ShopPageClient() {
   );
   const [meta, setMeta] = useState<CatalogFilterMeta | null>(null);
   const [loadingMeta, setLoadingMeta] = useState(true);
-  const [products, setProducts] = useState<ProductCardData[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(() => Math.max(1, Number(searchParams.get("page")) || 1));
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: PAGE_SIZE,
-    total: 0,
-    totalPages: 0,
+  const [result, setResult] = useState<CatalogResult>({
+    queryKey: null,
+    products: [],
+    pagination: { page: 1, limit: PAGE_SIZE, total: 0, totalPages: 0 },
   });
+  const [page, setPage] = useState(() => pageFromSearchParams(searchParams));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const urlSearch = searchParams.toString();
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
+  const [pendingUrlKeys, setPendingUrlKeys] = useState<string[]>([]);
+  const [isSyncingUrl, startUrlSync] = useTransition();
 
   const syncUrl = useCallback(
     (nextFilters: ShopFilterState, nextPage: number) => {
       const sp = shopFiltersToSearchParams(nextFilters, nextPage);
       const qs = sp.toString();
-      router.replace(qs ? `/shop?${qs}` : "/shop", { scroll: false });
+      setPendingUrlKeys((prev) => [...prev, catalogUrlKey(sp)]);
+      startUrlSync(() => {
+        router.replace(qs ? `/shop?${qs}` : "/shop", { scroll: false });
+      });
     },
     [router],
   );
@@ -77,31 +104,61 @@ export function ShopPageClient() {
       .finally(() => setLoadingMeta(false));
   }, []);
 
-  useEffect(() => {
-    const fromUrl = shopFiltersFromSearchParams(searchParams);
-    const urlPage = Math.max(1, Number(searchParams.get("page")) || 1);
-    setFilters(fromUrl);
-    setPage(urlPage);
-  }, [searchParams]);
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
+    const pendingIndex = pendingUrlKeys.indexOf(catalogUrlKey(searchParams));
+    if (pendingIndex >= 0 && pendingIndex < pendingUrlKeys.length - 1) {
+      // A delayed echo of an earlier change must not overwrite a newer filter.
+      setPendingUrlKeys(pendingUrlKeys.slice(pendingIndex + 1));
+    } else {
+      setPendingUrlKeys([]);
+      setFilters(shopFiltersFromSearchParams(searchParams));
+      setPage(pageFromSearchParams(searchParams));
+    }
+  } else if (!isSyncingUrl && pendingUrlKeys.length > 0) {
+    // Navigation settled without a matching URL change.
+    setPendingUrlKeys([]);
+    if (pendingUrlKeys[pendingUrlKeys.length - 1] !== catalogUrlKey(searchParams)) {
+      setFilters(shopFiltersFromSearchParams(searchParams));
+      setPage(pageFromSearchParams(searchParams));
+    }
+  }
+
+  const queryKey = JSON.stringify(filtersToQuery(filters, page));
+  const [prevQueryKey, setPrevQueryKey] = useState(queryKey);
+  if (queryKey !== prevQueryKey) {
+    setPrevQueryKey(queryKey);
+    setResult((prev) => ({ ...prev, queryKey: null }));
+  }
+  const loading = result.queryKey !== queryKey;
+  const { products, pagination } = result;
 
   useEffect(() => {
-    setLoading(true);
-    fetchGroupedProductsPage(filtersToQuery(filters, page))
+    let cancelled = false;
+    fetchGroupedProductsPage(JSON.parse(queryKey) as CatalogQuery)
       .then((data) => {
-        const list = data.groups ?? [];
-        setProducts(list.map(groupedRowToCardData));
-        if (data.pagination) {
-          setPagination({
-            page: data.pagination.page,
-            limit: data.pagination.limit,
-            total: data.pagination.total,
-            totalPages: data.pagination.totalPages,
-          });
-        }
+        if (cancelled) return;
+        const list = (data.groups ?? []).map(groupedRowToCardData);
+        setResult((prev) => ({
+          queryKey,
+          products: list,
+          pagination: data.pagination
+            ? {
+                page: data.pagination.page,
+                limit: data.pagination.limit,
+                total: data.pagination.total,
+                totalPages: data.pagination.totalPages,
+              }
+            : prev.pagination,
+        }));
       })
-      .catch(() => setProducts([]))
-      .finally(() => setLoading(false));
-  }, [filters, page]);
+      .catch(() => {
+        if (!cancelled) setResult((prev) => ({ ...prev, queryKey, products: [] }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [queryKey]);
 
   const handleFiltersChange = (next: ShopFilterState) => {
     setFilters(next);

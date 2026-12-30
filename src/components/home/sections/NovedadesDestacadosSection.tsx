@@ -27,7 +27,6 @@ export function NovedadesDestacadosSection() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     fetchMerchProducts(activeTab)
       .then((list) => {
         if (!cancelled) setProducts(list);
@@ -43,13 +42,19 @@ export function NovedadesDestacadosSection() {
     };
   }, [activeTab]);
 
+  function selectTab(tab: Tab) {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    setLoading(true);
+  }
+
   return (
     <section className="w-full space-y-0">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3">
         <div className="flex gap-6">
           <button
             type="button"
-            onClick={() => setActiveTab("novedades")}
+            onClick={() => selectTab("novedades")}
             className={`text-sm font-medium transition-colors ${
               activeTab === "novedades" ? "text-red-600" : "text-slate-600 hover:text-slate-900"
             }`}
@@ -58,7 +63,7 @@ export function NovedadesDestacadosSection() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("destacados")}
+            onClick={() => selectTab("destacados")}
             className={`text-sm font-medium transition-colors ${
               activeTab === "destacados" ? "text-red-600" : "text-slate-600 hover:text-slate-900"
             }`}

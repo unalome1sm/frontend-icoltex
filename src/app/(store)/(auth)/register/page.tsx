@@ -10,6 +10,13 @@ import { GoogleAuthDivider } from "@/components/auth/google/GoogleAuthDivider";
 import { GoogleSignInButton } from "@/components/auth/google/GoogleSignInButton";
 import { WelcomeDiscountNotice } from "@/components/auth/WelcomeDiscountNotice";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import {
+  REGISTRATION_MARKETING_HINT,
+  REGISTRATION_PURPOSE,
+  useRegistrationConsent,
+} from "@/hooks/useRegistrationConsent";
+import { ConsentError, ConsentFields, GoogleConsentStep } from "@/components/privacy";
+import { CONSENT_REQUIRED_MESSAGE } from "@/lib/privacy";
 import type { GoogleAuthResponse } from "@/lib/auth";
 
 type Step = "email" | "otp" | "password" | "welcome";
@@ -33,6 +40,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [welcomeCode, setWelcomeCode] = useState("");
+  const consent = useRegistrationConsent();
 
   const goToAccount = () => {
     router.push("/account");
@@ -53,6 +61,7 @@ export default function RegisterPage() {
     loading: googleLoading,
     error: googleError,
     setError: setGoogleError,
+    consentFlow: googleConsent,
   } = useGoogleAuth(handleGoogleSuccess);
 
   useEffect(() => {
@@ -63,14 +72,19 @@ export default function RegisterPage() {
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (!consent.choices.dataProcessing) {
+      setError(CONSENT_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     try {
       await apiFetch("/api/auth/register/request", {
         method: "POST",
-        body: { email },
+        body: { email, consent: consent.payload },
       });
       setStep("otp");
     } catch (err: unknown) {
+      consent.handleError(err);
       setError(err instanceof Error ? err.message : "Error al enviar código");
     } finally {
       setLoading(false);
@@ -108,7 +122,7 @@ export default function RegisterPage() {
         "/api/auth/register/verify",
         {
           method: "POST",
-          body: { email, code, password, confirmPassword, nombre: nombre || undefined },
+          body: { email, code, password, confirmPassword, nombre: nombre || undefined, consent: consent.payload },
         }
       );
       if (data.token) {
@@ -121,10 +135,22 @@ export default function RegisterPage() {
       }
       goToAccount();
     } catch (err: unknown) {
+      if (consent.handleError(err)) setStep("email");
       setError(err instanceof Error ? err.message : "Error al crear la cuenta");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (googleConsent.step) {
+    return (
+      <div className="w-full max-w-sm py-8">
+        <div className="mb-8 flex justify-center">
+          <span className="font-serif text-5xl font-semibold text-red-600" aria-hidden>X</span>
+        </div>
+        <GoogleConsentStep flow={googleConsent} />
+      </div>
+    );
   }
 
   if (step === "welcome" && welcomeCode) {
@@ -251,7 +277,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="w-full max-w-sm">
+    <div className="w-full max-w-sm py-8">
       <div className="mb-8 flex justify-center">
         <Link href="/" className="font-serif text-5xl font-semibold text-red-600" aria-label="Icoltex">
           X
@@ -274,7 +300,17 @@ export default function RegisterPage() {
           placeholder="Nombre (opcional)"
           className="w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-500 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
         />
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <ConsentFields
+          value={consent.choices}
+          onChange={(choices) => {
+            consent.setChoices(choices);
+            if (error === CONSENT_REQUIRED_MESSAGE && choices.dataProcessing) setError("");
+          }}
+          purpose={REGISTRATION_PURPOSE}
+          marketingHint={REGISTRATION_MARKETING_HINT}
+          invalid={error === CONSENT_REQUIRED_MESSAGE}
+        />
+        <ConsentError message={error} reload={consent.outdated} />
         <button
           type="submit"
           disabled={loading}

@@ -60,6 +60,7 @@ export const ICOLTEX_INFO_SECTIONS: InfoNavSection[] = [
       { label: "Conservación y limitaciones", href: "/about/tratamiento-datos/limitaciones" },
       { label: "Datos sensibles y videovigilancia", href: "/about/tratamiento-datos/datos-sensibles" },
       { label: "PQRS y procedimiento", href: "/about/tratamiento-datos/pqrs" },
+      { label: "Proveedores y transmisión de datos", href: "/about/tratamiento-datos/proveedores-y-transmision" },
       { label: "Seguridad y modificaciones", href: "/about/tratamiento-datos/seguridad-y-modificaciones" },
       { label: "Vigencia, aceptación y notas", href: "/about/tratamiento-datos/vigencia" },
     ],

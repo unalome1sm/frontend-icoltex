@@ -7,5 +7,5 @@ export {
   logoutSession,
 } from "./session/session";
 export type { SessionUser } from "./session/session";
-export { authenticateWithGoogleIdToken } from "./providers/googleSignIn";
+export { authenticateWithGoogleIdToken, readGoogleTokenEmail } from "./providers/googleSignIn";
 export type { GoogleAuthResponse } from "./providers/googleSignIn";

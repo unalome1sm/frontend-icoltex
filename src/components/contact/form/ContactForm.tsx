@@ -1,9 +1,15 @@
 "use client";
 
-import Link from "next/link";
-import { Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { CONTACT_SUBJECT_OPTIONS, submitContactForm } from "@/lib/contact";
+import {
+  buildConsentPayload,
+  CONSENT_REQUIRED_MESSAGE,
+  isConsentOutdated,
+  PRIVACY_CONTACT_SUBJECT_ID,
+  PRIVACY_LINKS,
+} from "@/lib/privacy";
+import { ConsentError, ConsentFields, LegalLink } from "@/components/privacy";
 
 type FormStatus = "idle" | "submitting" | "success" | "error";
 
@@ -53,14 +59,26 @@ function validate(values: FormValues): FormErrors {
     errors.message = "El mensaje debe tener al menos 10 caracteres.";
   }
   if (!values.privacyAccepted) {
-    errors.privacyAccepted = "Debes aceptar la política de tratamiento de datos.";
+    errors.privacyAccepted = CONSENT_REQUIRED_MESSAGE;
   }
 
   return errors;
 }
 
-export function ContactForm() {
-  const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
+export function ContactForm({
+  initialSubject = "",
+  initialMessage = "",
+}: {
+  initialSubject?: string;
+  initialMessage?: string;
+}) {
+  const [values, setValues] = useState<FormValues>({
+    ...INITIAL_VALUES,
+    subject: initialSubject,
+    message: initialMessage,
+  });
+  const [consentOutdated, setConsentOutdated] = useState(false);
+  const isPrivacyRequest = values.subject === PRIVACY_CONTACT_SUBJECT_ID;
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<FormStatus>("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -97,12 +115,15 @@ export function ContactForm() {
         email: values.email.trim(),
         phone: values.phone.trim(),
         subject: subjectLabel,
+        subjectId: values.subject,
         message: values.message.trim(),
+        consent: buildConsentPayload({ dataProcessing: values.privacyAccepted, marketing: false }),
       });
       setStatus("success");
       setValues(INITIAL_VALUES);
     } catch (err) {
       setStatus("error");
+      setConsentOutdated(isConsentOutdated(err));
       setSubmitError(
         err instanceof Error
           ? err.message
@@ -112,13 +133,20 @@ export function ContactForm() {
   }
 
   return (
-    <div>
+    <div id="contact-form" className="scroll-mt-32">
       <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
         Envíanos un mensaje
       </h2>
       <p className="mt-2 text-sm text-slate-600">
-        Cuéntanos qué necesitas y un asesor te responderá en menos de 24 horas
-        hábiles.
+        {isPrivacyRequest ? (
+          <>
+            Atendemos las consultas sobre datos personales en máximo 10 días hábiles y los
+            reclamos en máximo 15. Consulta el{" "}
+            <LegalLink href={PRIVACY_LINKS.procedure}>procedimiento completo</LegalLink>.
+          </>
+        ) : (
+          "Cuéntanos qué necesitas y un asesor te responderá en menos de 24 horas hábiles."
+        )}
       </p>
 
       <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate>
@@ -216,7 +244,11 @@ export function ContactForm() {
             name="message"
             rows={5}
             className={`${inputClassName} min-h-[140px] resize-y`}
-            placeholder="Cuéntanos en qué podemos ayudarte, qué tipo de tela buscas o el detalle de tu pedido *"
+            placeholder={
+              isPrivacyRequest
+                ? "Indica si quieres consultar, corregir o eliminar tus datos, tu número de documento y el detalle de tu solicitud *"
+                : "Cuéntanos en qué podemos ayudarte, qué tipo de tela buscas o el detalle de tu pedido *"
+            }
             value={values.message}
             onChange={(e) => updateField("message", e.target.value)}
             aria-invalid={Boolean(errors.message)}
@@ -227,44 +259,13 @@ export function ContactForm() {
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-start gap-2.5 text-sm text-slate-700">
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={values.privacyAccepted}
-              aria-invalid={Boolean(errors.privacyAccepted)}
-              aria-label="Aceptar política de tratamiento de datos"
-              onClick={() =>
-                updateField("privacyAccepted", !values.privacyAccepted)
-              }
-              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
-                values.privacyAccepted
-                  ? "border-red-600 bg-white text-red-600"
-                  : "border-neutral-300 bg-white"
-              }`}
-            >
-              {values.privacyAccepted ? (
-                <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-              ) : null}
-            </button>
-            <p>
-              Acepto la{" "}
-              <Link
-                href="/about/tratamiento-datos"
-                className="font-medium text-slate-900 underline-offset-2 hover:text-red-600 hover:underline"
-              >
-                política de tratamiento de datos personales
-              </Link>{" "}
-              y el{" "}
-              <Link
-                href="/about/tratamiento-datos/autorizacion-y-aviso"
-                className="font-medium text-slate-900 underline-offset-2 hover:text-red-600 hover:underline"
-              >
-                aviso de privacidad
-              </Link>{" "}
-              de ICOLTEX.
-            </p>
-          </div>
+          <ConsentFields
+            value={{ dataProcessing: values.privacyAccepted, marketing: false }}
+            onChange={({ dataProcessing }) => updateField("privacyAccepted", dataProcessing)}
+            purpose="atender y responder mi solicitud"
+            showMarketing={false}
+            invalid={Boolean(errors.privacyAccepted)}
+          />
           {errors.privacyAccepted ? (
             <p className="text-xs text-red-600">{errors.privacyAccepted}</p>
           ) : null}
@@ -276,9 +277,11 @@ export function ContactForm() {
           </p>
         ) : null}
         {status === "error" ? (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-            {submitError ?? "No pudimos enviar el mensaje. Intenta de nuevo."}
-          </p>
+          <ConsentError
+            message={submitError ?? "No pudimos enviar el mensaje. Intenta de nuevo."}
+            reload={consentOutdated}
+            className="rounded-lg bg-red-50 px-3 py-2"
+          />
         ) : null}
 
         <button

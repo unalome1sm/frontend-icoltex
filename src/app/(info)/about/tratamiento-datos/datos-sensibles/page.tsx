@@ -15,6 +15,17 @@ export default function TratamientoDatosSensiblesPage() {
           vida sexual u origen étnico, salvo autorización expresa del Titular y
           en aquellos casos de Ley.
         </p>
+        <p>
+          La tienda en línea no solicita datos sensibles. Cuando en otro canal se soliciten, el
+          titular será informado de su carácter sensible y de que no está obligado a autorizar su
+          tratamiento.
+        </p>
+        <p className="font-medium text-slate-900">Datos de niños, niñas y adolescentes</p>
+        <p>
+          El tratamiento de datos de menores de edad solo procede cuando responda y respete su interés superior, asegure el
+          respeto de sus derechos fundamentales y cuente con la autorización de su representante
+          legal, previo ejercicio del derecho del menor a ser escuchado.
+        </p>
         <p className="font-medium text-slate-900">
           Finalidad de tratamiento de fotos y videos
         </p>

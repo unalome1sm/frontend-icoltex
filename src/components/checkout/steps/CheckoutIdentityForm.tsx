@@ -7,19 +7,45 @@ import {
   isNaturalPerson,
   requiresVerificationDigit,
 } from "@/lib/checkout";
-import type { PersonalData } from "../orderSnapshot";
+import { ConsentFields } from "@/components/privacy";
+import { CONSENT_REQUIRED_MESSAGE } from "@/lib/privacy";
+import type { CheckoutConsentData, PersonalData } from "../orderSnapshot";
+
+export const CHECKOUT_CONSENT_ID = "checkout-consent";
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-500 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500";
 
 type Props = {
   value: PersonalData;
+  consent: CheckoutConsentData;
+  /** Email of the signed-in account; only it can activate marketing. */
+  accountEmail?: string;
   error: string | null;
   onChange: (next: PersonalData) => void;
+  onConsentChange: (next: CheckoutConsentData) => void;
   onSubmit: () => void;
 };
 
-export function CheckoutIdentityForm({ value, error, onChange, onSubmit }: Props) {
+function marketingHint(email: string, accountEmail?: string): string {
+  if (!accountEmail) {
+    return "Opcional. Para activar la suscripción, inicia sesión o crea una cuenta con este correo.";
+  }
+  if (email.trim().toLowerCase() !== accountEmail.toLowerCase()) {
+    return "Opcional. La suscripción solo se activa con el correo de tu cuenta.";
+  }
+  return "Opcional. Puedes cambiar esta preferencia en tu perfil.";
+}
+
+export function CheckoutIdentityForm({
+  value,
+  consent,
+  accountEmail,
+  error,
+  onChange,
+  onConsentChange,
+  onSubmit,
+}: Props) {
   function patch(partial: Partial<PersonalData>) {
     onChange({ ...value, ...partial });
   }
@@ -166,12 +192,23 @@ export function CheckoutIdentityForm({ value, error, onChange, onSubmit }: Props
             placeholder="facturacion@ejemplo.com"
           />
         ) : null}
-        <Checkbox
-          checked={value.recibirNovedades}
-          onChange={(recibirNovedades) => patch({ recibirNovedades })}
-          label="Quiero recibir novedades con promociones"
-        />
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
+        <div id={CHECKOUT_CONSENT_ID} className="scroll-mt-32 border-t border-slate-200 pt-4">
+          <ConsentFields
+            value={{ dataProcessing: consent.acceptDataProcessing, marketing: value.recibirNovedades }}
+            onChange={({ dataProcessing, marketing }) => {
+              onConsentChange({ acceptDataProcessing: dataProcessing });
+              if (marketing !== value.recibirNovedades) patch({ recibirNovedades: marketing });
+            }}
+            purpose="cotizar el envío, procesar, facturar y entregar mi pedido"
+            marketingHint={marketingHint(value.email, accountEmail)}
+            invalid={error === CONSENT_REQUIRED_MESSAGE}
+          />
+        </div>
+        {error ? (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        ) : null}
         <button
           type="submit"
           className="w-full rounded-lg bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700"

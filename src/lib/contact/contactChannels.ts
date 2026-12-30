@@ -1,3 +1,5 @@
+import { PRIVACY_CONTACT_SUBJECT_ID } from "@/lib/privacy";
+
 export type ContactSubjectOption = {
   value: string;
   label: string;
@@ -40,6 +42,7 @@ export const CONTACT_SUBJECT_OPTIONS: readonly ContactSubjectOption[] = [
   { value: "cotizacion", label: "Cotización de telas" },
   { value: "pedido", label: "Consulta sobre un pedido" },
   { value: "showroom", label: "Visita a showroom / punto de venta" },
+  { value: PRIVACY_CONTACT_SUBJECT_ID, label: "Datos personales" },
   { value: "otro", label: "Otro" },
 ];
 

@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
-const EMPTY_DEPS: [] = [];
 import { getApiUrl, getAuthHeaders } from '@/lib/api';
 
 type Admin = { _id: string; email: string; nombre?: string; activo: boolean; createdAt: string };
@@ -25,7 +24,7 @@ export default function AdminAdminsPage() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Error'))
       .finally(() => setLoading(false));
-  }, EMPTY_DEPS);
+  }, []);
 
   if (loading) return <p className="text-slate-500">Cargando administradores...</p>;
 

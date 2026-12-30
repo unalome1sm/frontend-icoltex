@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type Props = {
   images: string[];
@@ -11,9 +11,11 @@ export function ProductImageGallery({ images, alt }: Props) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const imageKey = images.join("\0");
 
-  useEffect(() => {
+  const [prevImageKey, setPrevImageKey] = useState(imageKey);
+  if (imageKey !== prevImageKey) {
+    setPrevImageKey(imageKey);
     setSelectedIndex(0);
-  }, [imageKey]);
+  }
 
   const mainImage = images[selectedIndex] ?? images[0];
 
@@ -32,6 +34,7 @@ export function ProductImageGallery({ images, alt }: Props) {
                 : "border-slate-200 hover:border-slate-300"
             }`}
           >
+            {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout */}
             <img
               src={src}
               alt={`${alt} - vista ${i + 1}`}
@@ -43,6 +46,7 @@ export function ProductImageGallery({ images, alt }: Props) {
       {/* Imagen principal */}
       <div className="relative aspect-square w-full min-h-[280px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:min-h-[360px] md:aspect-[4/5]">
         {mainImage ? (
+          // eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout
           <img
             src={mainImage}
             alt={alt}

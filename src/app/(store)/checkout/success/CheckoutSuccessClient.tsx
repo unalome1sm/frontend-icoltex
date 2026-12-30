@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { CartItem } from "@/contexts/CartContext";
@@ -17,14 +17,34 @@ const PAYMENT_LABELS: Record<OrderSnapshot["paymentMethod"], string> = {
   wompi: "Wompi",
 };
 
-export function CheckoutSuccessClient() {
-  const [order, setOrder] = useState<OrderSnapshot | null>(null);
-  const [ready, setReady] = useState(false);
+type LastOrderSnapshot = { order: OrderSnapshot | null; ready: boolean };
 
-  useEffect(() => {
-    setOrder(loadLastOrder());
-    setReady(true);
-  }, []);
+const SERVER_SNAPSHOT: LastOrderSnapshot = { order: null, ready: false };
+
+function subscribeToNothing() {
+  return () => {};
+}
+
+function getServerSnapshot() {
+  return SERVER_SNAPSHOT;
+}
+
+/** Reads storage once so the snapshot stays referentially stable. */
+function createLastOrderReader() {
+  let snapshot: LastOrderSnapshot | null = null;
+  return () => {
+    if (!snapshot) snapshot = { order: loadLastOrder(), ready: true };
+    return snapshot;
+  };
+}
+
+export function CheckoutSuccessClient() {
+  const [getSnapshot] = useState(createLastOrderReader);
+  const { order, ready } = useSyncExternalStore(
+    subscribeToNothing,
+    getSnapshot,
+    getServerSnapshot,
+  );
 
   if (!ready) {
     return (

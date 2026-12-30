@@ -1,5 +1,7 @@
 'use client';
 
+import { SubscribersExportButton } from '@/components/privacy';
+
 export function CustomersHeader({
   total,
   onCreateAdmin,
@@ -15,13 +17,16 @@ export function CustomersHeader({
           {new Intl.NumberFormat('es-CO').format(total)} compradores de la tienda
         </p>
       </div>
-      <button
-        type="button"
-        onClick={onCreateAdmin}
-        className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90"
-      >
-        Crear administrador
-      </button>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <SubscribersExportButton />
+        <button
+          type="button"
+          onClick={onCreateAdmin}
+          className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90"
+        >
+          Crear administrador
+        </button>
+      </div>
     </div>
   );
 }

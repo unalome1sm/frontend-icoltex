@@ -22,6 +22,7 @@ export function AdminCatalogGroupThumbnail({ url, alt }: Props) {
   const src = getImageDisplayUrl(toDirectImageUrl(url));
 
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout
     <img
       src={src}
       alt={alt}

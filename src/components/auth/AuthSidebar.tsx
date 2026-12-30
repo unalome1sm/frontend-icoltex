@@ -11,6 +11,13 @@ import { GoogleAuthDivider } from "@/components/auth/google/GoogleAuthDivider";
 import { GoogleSignInButton } from "@/components/auth/google/GoogleSignInButton";
 import { WelcomeDiscountNotice } from "@/components/auth/WelcomeDiscountNotice";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import {
+  REGISTRATION_MARKETING_HINT,
+  REGISTRATION_PURPOSE,
+  useRegistrationConsent,
+} from "@/hooks/useRegistrationConsent";
+import { ConsentError, ConsentFields, GoogleConsentStep } from "@/components/privacy";
+import { CONSENT_REQUIRED_MESSAGE, type ConsentChoices } from "@/lib/privacy";
 import type { GoogleAuthResponse } from "@/lib/auth";
 
 type LoginStep = "credentials" | "otp";
@@ -51,6 +58,8 @@ export function AuthSidebar() {
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState("");
   const [welcomeCode, setWelcomeCode] = useState("");
+  const regConsent = useRegistrationConsent();
+  const resetRegConsent = regConsent.reset;
 
   // Reset body scroll when open/close
   useEffect(() => {
@@ -89,10 +98,14 @@ export function AuthSidebar() {
     loading: googleLoading,
     error: googleError,
     setError: setGoogleError,
+    consentFlow: googleConsent,
   } = useGoogleAuth(handleGoogleSuccess);
+  const cancelGoogleConsent = googleConsent.cancel;
 
   useEffect(() => {
+    cancelGoogleConsent();
     if (!isOpen) return;
+    resetRegConsent();
     setLoginStep("credentials");
     setLoginEmail(initialEmail);
     setLoginPassword("");
@@ -106,7 +119,7 @@ export function AuthSidebar() {
     setRegConfirmPassword("");
     setRegError("");
     setWelcomeCode("");
-  }, [isOpen, initialEmail]);
+  }, [isOpen, initialEmail, cancelGoogleConsent, resetRegConsent]);
 
   // —— Login ——
   async function handleLoginRequest(e: FormEvent) {
@@ -145,11 +158,19 @@ export function AuthSidebar() {
   async function handleRegEmailSubmit(e: FormEvent) {
     e.preventDefault();
     setRegError("");
+    if (!regConsent.choices.dataProcessing) {
+      setRegError(CONSENT_REQUIRED_MESSAGE);
+      return;
+    }
     setRegLoading(true);
     try {
-      await apiFetch("/api/auth/register/request", { method: "POST", body: { email: regEmail } });
+      await apiFetch("/api/auth/register/request", {
+        method: "POST",
+        body: { email: regEmail, consent: regConsent.payload },
+      });
       setRegStep("otp");
     } catch (err: unknown) {
+      regConsent.handleError(err);
       setRegError(err instanceof Error ? err.message : "Error al enviar código");
     } finally {
       setRegLoading(false);
@@ -181,11 +202,12 @@ export function AuthSidebar() {
     try {
       const data = await apiFetch<{ token?: string; welcomeDiscountCode?: string }>("/api/auth/register/verify", {
         method: "POST",
-        body: { email: regEmail, code: regCode, password: regPassword, confirmPassword: regConfirmPassword, nombre: regNombre || undefined },
+        body: { email: regEmail, code: regCode, password: regPassword, confirmPassword: regConfirmPassword, nombre: regNombre || undefined, consent: regConsent.payload },
       });
       if (data.token) setAuthToken(data.token);
       showWelcomeOrContinue(data.welcomeDiscountCode);
     } catch (err: unknown) {
+      if (regConsent.handleError(err)) setRegStep("email");
       setRegError(err instanceof Error ? err.message : "Error al crear la cuenta");
     } finally {
       setRegLoading(false);
@@ -215,6 +237,7 @@ export function AuthSidebar() {
           transform: isOpen ? "translateX(0)" : "translateX(100%)",
           transition: "transform 0.45s cubic-bezier(0.32, 0.72, 0, 1)",
         }}
+        role="dialog"
         aria-modal
         aria-label={mode === "login" ? "Iniciar sesión" : "Registrarse"}
       >
@@ -232,7 +255,9 @@ export function AuthSidebar() {
           </div>
           {/* Content: scrollable */}
           <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
-            {mode === "login" ? (
+            {googleConsent.step ? (
+              <GoogleConsentStep flow={googleConsent} />
+            ) : mode === "login" ? (
               <LoginContent
                 step={loginStep}
                 email={loginEmail}
@@ -272,6 +297,12 @@ export function AuthSidebar() {
                 setConfirmPassword={setRegConfirmPassword}
                 loading={regLoading}
                 error={regError}
+                consent={regConsent.choices}
+                consentOutdated={regConsent.outdated}
+                onConsentChange={(choices) => {
+                  regConsent.setChoices(choices);
+                  if (regError === CONSENT_REQUIRED_MESSAGE && choices.dataProcessing) setRegError("");
+                }}
                 onEmailSubmit={handleRegEmailSubmit}
                 onOtpNext={handleRegOtpNext}
                 onPasswordSubmit={handleRegPasswordSubmit}
@@ -450,6 +481,9 @@ function RegisterContent({
   setConfirmPassword,
   loading,
   error,
+  consent,
+  consentOutdated,
+  onConsentChange,
   onEmailSubmit,
   onOtpNext,
   onPasswordSubmit,
@@ -477,6 +511,9 @@ function RegisterContent({
   setConfirmPassword: (v: string) => void;
   loading: boolean;
   error: string;
+  consent: ConsentChoices;
+  consentOutdated: boolean;
+  onConsentChange: (choices: ConsentChoices) => void;
   onEmailSubmit: (e: FormEvent) => void;
   onOtpNext: (e: FormEvent) => void;
   onPasswordSubmit: (e: FormEvent) => void;
@@ -574,7 +611,14 @@ function RegisterContent({
       <form onSubmit={onEmailSubmit} className="space-y-4">
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Correo electrónico" className={inputClass} />
         <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre (opcional)" className={inputClass} />
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <ConsentFields
+          value={consent}
+          onChange={onConsentChange}
+          purpose={REGISTRATION_PURPOSE}
+          marketingHint={REGISTRATION_MARKETING_HINT}
+          invalid={error === CONSENT_REQUIRED_MESSAGE}
+        />
+        <ConsentError message={error} reload={consentOutdated} />
         <button type="submit" disabled={loading} className={btnPrimaryClass}>
           {loading ? "Enviando..." : "Continuar"}
           <ArrowRight className="h-4 w-4" />

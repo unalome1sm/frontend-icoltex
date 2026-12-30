@@ -70,15 +70,21 @@ export function ShopFilters({ meta, filters, onChange, loadingMeta }: ShopFilter
   const [precioMin, setPrecioMin] = useState(filters.precioMin);
   const [precioMax, setPrecioMax] = useState(filters.precioMax);
 
-  useEffect(() => {
+  const [syncedPrices, setSyncedPrices] = useState({
+    min: filters.precioMin,
+    max: filters.precioMax,
+  });
+  if (filters.precioMin !== syncedPrices.min || filters.precioMax !== syncedPrices.max) {
+    setSyncedPrices({ min: filters.precioMin, max: filters.precioMax });
     setPrecioMin(filters.precioMin);
     setPrecioMax(filters.precioMax);
-  }, [filters.precioMin, filters.precioMax]);
+  }
 
   useEffect(() => {
     if (precioMin === filters.precioMin && precioMax === filters.precioMax) return;
 
     const timer = setTimeout(() => {
+      setSyncedPrices({ min: precioMin, max: precioMax });
       onChange({ ...filters, precioMin, precioMax });
     }, PRICE_DEBOUNCE_MS);
 
@@ -119,6 +125,7 @@ export function ShopFilters({ meta, filters, onChange, loadingMeta }: ShopFilter
     const cleared = { ...DEFAULT_SHOP_FILTERS, sort: filters.sort };
     setPrecioMin("");
     setPrecioMax("");
+    setSyncedPrices({ min: "", max: "" });
     onChange(cleared);
   };
 

@@ -33,6 +33,7 @@ function GalleryImage({
       tabIndex={onPreview && loaded ? 0 : undefined}
     >
       {!loaded && <div className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout */}
       <img
         src={displaySrc}
         alt={alt}
@@ -104,6 +105,7 @@ export function AdminImageGallery({
           >
             Cerrar
           </button>
+          {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout */}
           <img
             src={lightboxSrc}
             alt="Vista ampliada"

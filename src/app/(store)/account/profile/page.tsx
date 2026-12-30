@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-const EMPTY_DEPS: [] = [];
 import { getApiUrl, getAuthHeaders, apiFetch } from '@/lib/api';
+import { AccountPrivacySection } from '@/components/privacy';
 import { FiscalProfileFields } from './FiscalProfileFields';
 
 type ProfileUser = {
@@ -128,7 +128,7 @@ export default function AccountProfilePage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, EMPTY_DEPS);
+  }, []);
 
   function handleChange(field: keyof ProfileUser, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -192,6 +192,7 @@ export default function AccountProfilePage() {
   }
 
   return (
+    <>
     <div className="rounded-lg border border-slate-200 bg-white p-6">
       <h2 className="mb-4 text-base font-semibold text-slate-900">Mis datos</h2>
       <p className="mb-6 text-sm text-slate-600">
@@ -418,5 +419,7 @@ export default function AccountProfilePage() {
         </div>
       </form>
     </div>
+    {user && <AccountPrivacySection />}
+    </>
   );
 }

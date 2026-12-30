@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { CustomerPrivacyPanel } from '@/components/privacy';
 import type { AdminCustomerDetail } from '../customersApi';
 
 function formatPesos(value: number) {
@@ -131,6 +132,8 @@ export function CustomerDetailDrawer({
               ))}
             </ul>
           </section>
+
+          <CustomerPrivacyPanel email={detail.email} />
 
           <section className="space-y-2 border-t border-slate-100 pt-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">

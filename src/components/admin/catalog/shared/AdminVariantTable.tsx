@@ -24,6 +24,7 @@ function VariantThumb({ urls }: { urls?: string[] }) {
   }
   const src = getImageDisplayUrl(toDirectImageUrl(raw));
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout
     <img
       src={src}
       alt=""

@@ -10,6 +10,7 @@ import { GoogleAuthDivider } from "@/components/auth/google/GoogleAuthDivider";
 import { GoogleSignInButton } from "@/components/auth/google/GoogleSignInButton";
 import { WelcomeDiscountNotice } from "@/components/auth/WelcomeDiscountNotice";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import { GoogleConsentStep } from "@/components/privacy";
 import type { GoogleAuthResponse } from "@/lib/auth";
 
 type Step = "credentials" | "otp" | "welcome";
@@ -51,6 +52,7 @@ export default function LoginPage() {
     loading: googleLoading,
     error: googleError,
     setError: setGoogleError,
+    consentFlow: googleConsent,
   } = useGoogleAuth(handleGoogleSuccess);
 
   useEffect(() => {
@@ -94,6 +96,17 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (googleConsent.step) {
+    return (
+      <div className="w-full max-w-sm py-8">
+        <div className="mb-8 flex justify-center">
+          <span className="font-serif text-5xl font-semibold text-red-600" aria-hidden>X</span>
+        </div>
+        <GoogleConsentStep flow={googleConsent} />
+      </div>
+    );
   }
 
   if (step === "welcome" && welcomeCode) {

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import type { InfoNavGroup, InfoNavSection } from "./infoNav";
 
@@ -47,9 +47,11 @@ function InfoGroupDetails({
 }) {
   const [open, setOpen] = useState(() => groupContainsPath(group, pathname));
 
-  useEffect(() => {
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
     if (groupContainsPath(group, pathname)) setOpen(true);
-  }, [group, pathname]);
+  }
 
   return (
     <details
@@ -92,9 +94,11 @@ function InfoSectionDetails({
 }) {
   const [open, setOpen] = useState(() => sectionContainsPath(section, pathname));
 
-  useEffect(() => {
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
     if (sectionContainsPath(section, pathname)) setOpen(true);
-  }, [pathname, section]);
+  }
 
   return (
     <details

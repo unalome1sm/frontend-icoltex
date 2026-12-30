@@ -21,6 +21,13 @@ export default function TratamientoDatosLimitacionesPage() {
           personales, salvo que deban conservarse para cumplir una obligación
           legal o contractual.
         </p>
+        <p>
+          En la tienda en línea, los datos de la cuenta se conservan mientras esta permanezca
+          activa; los datos de pedidos y facturación, durante el tiempo exigido por las normas
+          comerciales, contables y tributarias; los datos para publicidad, hasta que el titular
+          retire su autorización, y la prueba de las autorizaciones, durante el tiempo necesario
+          para acreditar el cumplimiento de la ley.
+        </p>
       </div>
     </article>
   );

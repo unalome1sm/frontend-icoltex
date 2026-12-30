@@ -22,15 +22,6 @@ function item(display: string, match: string = display): NavMegaMenuTreeItem {
   return { display, match };
 }
 
-/** Short display from a long catalog value (part before " / "). */
-function shortItem(match: string): NavMegaMenuTreeItem {
-  const slash = match.indexOf(" / ");
-  return {
-    display: slash >= 0 ? match.slice(0, slash) : match,
-    match,
-  };
-}
-
 export const NAV_MEGA_MENU_TREE = {
   antifluidos: {
     sectores: [

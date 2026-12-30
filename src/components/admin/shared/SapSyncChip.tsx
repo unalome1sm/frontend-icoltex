@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 
 type SyncStatusResponse = {
@@ -65,32 +65,31 @@ export function SapSyncChip({
   /** When provided, skips the status fetch and just formats this value. */
   lastSyncedAt?: string | null;
 } = {}) {
-  const [sapChip, setSapChip] = useState<SapChipState>({
+  const [fetchedChip, setFetchedChip] = useState<SapChipState>({
     label: 'Consultando SAP…',
     tone: 'muted',
   });
 
-  const refreshSapStatus = useCallback(async () => {
-    if (lastSyncedAt !== undefined) {
-      setSapChip(formatSapRelativeLabel(lastSyncedAt));
-      return;
-    }
-    try {
-      const data = await apiFetch<SyncStatusResponse>('/api/sync/status');
-      setSapChip(formatSapRelativeLabel(data.catalogVitrina?.lastSyncedAt));
-    } catch {
-      setSapChip({ label: 'SAP estado desconocido', tone: 'warn' });
-    }
-  }, [lastSyncedAt]);
+  const hasProvidedValue = lastSyncedAt !== undefined;
+  const sapChip = hasProvidedValue ? formatSapRelativeLabel(lastSyncedAt) : fetchedChip;
 
   useEffect(() => {
-    void refreshSapStatus();
-    if (lastSyncedAt !== undefined) return;
-    const id = window.setInterval(() => {
-      void refreshSapStatus();
-    }, 60_000);
+    if (hasProvidedValue) return;
+
+    const refreshSapStatus = () => {
+      apiFetch<SyncStatusResponse>('/api/sync/status')
+        .then((data) => {
+          setFetchedChip(formatSapRelativeLabel(data.catalogVitrina?.lastSyncedAt));
+        })
+        .catch(() => {
+          setFetchedChip({ label: 'SAP estado desconocido', tone: 'warn' });
+        });
+    };
+
+    refreshSapStatus();
+    const id = window.setInterval(refreshSapStatus, 60_000);
     return () => window.clearInterval(id);
-  }, [refreshSapStatus, lastSyncedAt]);
+  }, [hasProvidedValue]);
 
   return (
     <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600">

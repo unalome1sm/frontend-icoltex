@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 export type CartItem = {
   id: string;
@@ -64,20 +64,65 @@ function saveCartToStorage(items: CartItem[]) {
   }
 }
 
+type CartSnapshot = { items: CartItem[]; isHydrated: boolean };
+
+const SERVER_CART_SNAPSHOT: CartSnapshot = { items: [], isHydrated: false };
+
+function getServerCartSnapshot(): CartSnapshot {
+  return SERVER_CART_SNAPSHOT;
+}
+
+/** In-memory source of truth; storage is read once and written on each change. */
+function createCartStore() {
+  let snapshot: CartSnapshot | null = null;
+  const listeners = new Set<() => void>();
+
+  function getSnapshot(): CartSnapshot {
+    if (!snapshot) snapshot = { items: loadCartFromStorage(), isHydrated: true };
+    return snapshot;
+  }
+
+  function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  function setItems(next: CartItem[]) {
+    snapshot = { items: next, isHydrated: true };
+    saveCartToStorage(next);
+    listeners.forEach((listener) => listener());
+  }
+
+  function updateItems(updater: (prev: CartItem[]) => CartItem[]) {
+    setItems(updater(getSnapshot().items));
+  }
+
+  function clearItems() {
+    setItems([]);
+  }
+
+  function persist() {
+    saveCartToStorage(getSnapshot().items);
+  }
+
+  return { getSnapshot, subscribe, updateItems, clearItems, persist };
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [store] = useState(createCartStore);
+  const { items, isHydrated } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    getServerCartSnapshot,
+  );
   const [isOpen, setIsOpen] = useState(false);
-  const [isHydrated, setIsHydrated] = useState(false);
+  const { updateItems: setItems, clearItems: clearCart } = store;
 
   useEffect(() => {
-    setItems(loadCartFromStorage());
-    setIsHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    saveCartToStorage(items);
-  }, [items, isHydrated]);
+    if (isHydrated) store.persist();
+  }, [store, isHydrated]);
 
   const addItem = useCallback((item: Omit<CartItem, "id">, options?: { open?: boolean }) => {
     setItems((prev) => {
@@ -92,22 +137,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return [...prev, { ...item, id: generateCartItemId() }];
     });
     if (options?.open !== false) setIsOpen(true);
-  }, []);
+  }, [setItems]);
 
   const removeItem = useCallback((id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
-  }, []);
+  }, [setItems]);
 
   const updateQuantity = useCallback((id: string, quantity: number) => {
     if (quantity < 1) return;
     setItems((prev) =>
       prev.map((i) => (i.id === id ? { ...i, quantity } : i))
     );
-  }, []);
-
-  const clearCart = useCallback(() => {
-    setItems([]);
-  }, []);
+  }, [setItems]);
 
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);

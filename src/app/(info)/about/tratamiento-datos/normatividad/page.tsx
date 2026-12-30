@@ -18,6 +18,11 @@ export default function TratamientoDatosNormatividadPage() {
           la recolección, almacenamiento, uso, circulación, supresión y de todas
           aquellas actividades que constituyan tratamiento de datos personales.
         </p>
+        <p>
+          Esta política aplica a los datos personales recolectados por cualquier canal de
+          IMPORTADORA ICOLTEX S.A.S, incluida su tienda en línea, respecto de clientes,
+          visitantes, usuarios registrados y demás titulares.
+        </p>
       </div>
     </article>
   );

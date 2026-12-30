@@ -1,4 +1,6 @@
 import { aboutPageMetadata } from "@/lib/seo";
+import { PolicyLink } from "@/components/privacy";
+import { PRIVACY_LINKS } from "@/lib/privacy";
 
 export const metadata = aboutPageMetadata("tratamiento-datos/derechos");
 
@@ -26,6 +28,12 @@ export default function TratamientoDatosDerechosPage() {
             solicitar corrección o eliminación cuando proceda.
           </li>
           <li>
+            <span className="font-medium text-slate-900">Revocar la autorización:</span>{" "}
+            retirar la autorización otorgada cuando no se respeten los principios, derechos y
+            garantías constitucionales y legales, o en cualquier momento, salvo que exista un
+            deber legal o contractual de permanecer en la base de datos.
+          </li>
+          <li>
             <span className="font-medium text-slate-900">
               Solicitar prueba de autorización:
             </span>{" "}
@@ -40,6 +48,10 @@ export default function TratamientoDatosDerechosPage() {
             presentar quejas ante la Superintendencia de Industria y Comercio.
           </li>
         </ul>
+        <p>
+          Consulta cómo ejercer estos derechos en el{" "}
+          <PolicyLink href={PRIVACY_LINKS.procedure}>procedimiento de consultas y reclamos</PolicyLink>.
+        </p>
         <p className="text-xs text-slate-500">
           Nota: Para ejercer derechos, el titular o representante debe demostrar
           identidad y legitimación. Los derechos de menores se ejercen por sus

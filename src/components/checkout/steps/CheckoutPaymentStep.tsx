@@ -1,7 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { ConsentCheckbox, ConsentError, LegalLink } from "@/components/privacy";
+import { PRIVACY_LINKS } from "@/lib/privacy";
+
 type Props = {
   error: string | null;
+  needsReload?: boolean;
+  notice?: ReactNode;
   submitting: boolean;
   disabled: boolean;
   acceptTerms: boolean;
@@ -12,6 +18,8 @@ type Props = {
 
 export function CheckoutPaymentStep({
   error,
+  needsReload,
+  notice,
   submitting,
   disabled,
   acceptTerms,
@@ -29,19 +37,15 @@ export function CheckoutPaymentStep({
         </p>
       </div>
 
-      <label className="mt-4 flex cursor-pointer items-start gap-2">
-        <input
-          type="checkbox"
-          checked={acceptTerms}
-          onChange={(e) => onAcceptTermsChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-red-600"
-        />
-        <span className="text-sm text-slate-700">
-          Acepto los términos de compra y el tratamiento de datos personales.
-        </span>
-      </label>
+      {notice}
 
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      <div className="mt-4">
+        <ConsentCheckbox name="purchaseTerms" checked={acceptTerms} onChange={onAcceptTermsChange}>
+          Acepto las <LegalLink href={PRIVACY_LINKS.purchaseTerms}>condiciones de compra</LegalLink>.
+        </ConsentCheckbox>
+      </div>
+
+      <ConsentError message={error} reload={needsReload} className="mt-3" />
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <button

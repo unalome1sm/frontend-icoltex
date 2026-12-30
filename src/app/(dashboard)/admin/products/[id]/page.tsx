@@ -12,28 +12,34 @@ import { getApiUrl, getAuthHeaders } from "@/lib/api";
 import { fetchGroupedProductByGroupId, isMongoObjectId } from "@/lib/catalog";
 import type { GroupedProductRow } from "@/lib/catalog";
 
+type ProductDetailResult = {
+  id: string;
+  group: GroupedProductRow | null;
+  sku: AdminSkuProduct | null;
+  error: string;
+};
+
 export default function AdminProductDetailPage() {
   const params = useParams();
   const id = typeof params?.id === "string" ? decodeURIComponent(params.id) : "";
 
-  const [group, setGroup] = useState<GroupedProductRow | null>(null);
-  const [sku, setSku] = useState<AdminSkuProduct | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [result, setResult] = useState<ProductDetailResult | null>(null);
 
   const isSkuRoute = isMongoObjectId(id);
 
-  useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      setError("ID no válido");
-      return;
-    }
+  const current = result?.id === id ? result : null;
+  const loading = Boolean(id) && !current;
+  const error = id ? (current?.error ?? "") : "ID no válido";
+  const group = current?.group ?? null;
+  const sku = current?.sku ?? null;
 
-    setLoading(true);
-    setError("");
-    setGroup(null);
-    setSku(null);
+  useEffect(() => {
+    if (!id) return;
+
+    let cancelled = false;
+    const settle = (next: Partial<Omit<ProductDetailResult, "id">>) => {
+      if (!cancelled) setResult({ id, group: null, sku: null, error: "", ...next });
+    };
 
     if (isSkuRoute) {
       fetch(getApiUrl(`/api/products/${id}`), {
@@ -43,17 +49,18 @@ export default function AdminProductDetailPage() {
         .then((res) => res.json())
         .then((data: AdminSkuProduct & { error?: string }) => {
           if (data.error) throw new Error(data.error);
-          setSku(data);
+          settle({ sku: data });
         })
-        .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar SKU"))
-        .finally(() => setLoading(false));
-      return;
+        .catch((e) => settle({ error: e instanceof Error ? e.message : "Error al cargar SKU" }));
+    } else {
+      fetchGroupedProductByGroupId(id)
+        .then((data) => settle({ group: data }))
+        .catch((e) => settle({ error: e instanceof Error ? e.message : "Grupo no encontrado" }));
     }
 
-    fetchGroupedProductByGroupId(id)
-      .then(setGroup)
-      .catch((e) => setError(e instanceof Error ? e.message : "Grupo no encontrado"))
-      .finally(() => setLoading(false));
+    return () => {
+      cancelled = true;
+    };
   }, [id, isSkuRoute]);
 
   if (loading) {

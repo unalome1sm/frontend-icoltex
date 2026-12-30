@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { getImageDisplayUrl } from '@/lib/products';
 import {
@@ -27,9 +27,11 @@ export function PurchasesHistory({
   const start = (currentPage - 1) * PAGE_SIZE;
   const pageOrders = orders.slice(start, start + PAGE_SIZE);
 
-  useEffect(() => {
+  const [prevOrdersLength, setPrevOrdersLength] = useState(orders.length);
+  if (orders.length !== prevOrdersLength) {
+    setPrevOrdersLength(orders.length);
     setPage(1);
-  }, [orders.length]);
+  }
 
   if (orders.length === 0) return null;
 

@@ -17,12 +17,15 @@ import {
   submitCheckoutAttempt,
   type ShippingQuoteResponse,
 } from "@/lib/payments";
-import { CheckoutIdentityForm } from "./steps/CheckoutIdentityForm";
+import { buildConsentPayload, CONSENT_REQUIRED_MESSAGE, isConsentOutdated } from "@/lib/privacy";
+import { CheckoutConsentNotice } from "./consent/CheckoutConsentNotice";
+import { CHECKOUT_CONSENT_ID, CheckoutIdentityForm } from "./steps/CheckoutIdentityForm";
 import { CheckoutBillingForm } from "./steps/CheckoutBillingForm";
 import { CheckoutShippingForm } from "./steps/CheckoutShippingForm";
 import { CheckoutPaymentStep } from "./steps/CheckoutPaymentStep";
 import {
   EMPTY_BILLING,
+  EMPTY_CHECKOUT_CONSENT,
   EMPTY_PAYMENT,
   EMPTY_PERSONAL,
   EMPTY_SHIPPING,
@@ -30,10 +33,12 @@ import {
   resolveCheckoutSubmission,
   saveCheckoutDraft,
   validateBilling,
+  validateCheckoutConsent,
   validatePayment,
   validatePersonal,
   validateShipping,
   type BillingData,
+  type CheckoutConsentData,
   type PaymentData,
   type PersonalData,
   type ShippingData,
@@ -116,6 +121,8 @@ export function CheckoutContent() {
   const [billing, setBilling] = useState<BillingData>(EMPTY_BILLING);
   const [shipping, setShipping] = useState<ShippingData>(EMPTY_SHIPPING);
   const [payment, setPayment] = useState<PaymentData>(EMPTY_PAYMENT);
+  const [consent, setConsent] = useState<CheckoutConsentData>(EMPTY_CHECKOUT_CONSENT);
+  const [consentOutdated, setConsentOutdated] = useState(false);
   const [personalError, setPersonalError] = useState<string | null>(null);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [shippingError, setShippingError] = useState<string | null>(null);
@@ -145,6 +152,7 @@ export function CheckoutContent() {
       }
       setShipping(nextShipping);
       setPayment({ ...EMPTY_PAYMENT, ...draft.payment });
+      setConsent({ ...EMPTY_CHECKOUT_CONSENT, ...draft.consent });
     }
     setDraftReady(true);
   }, []);
@@ -230,14 +238,32 @@ export function CheckoutContent() {
 
   useEffect(() => {
     if (!draftReady) return;
-    saveCheckoutDraft({ personal, billing, shipping, payment });
-  }, [personal, billing, shipping, payment, draftReady]);
+    saveCheckoutDraft({ personal, billing, shipping, payment, consent });
+  }, [personal, billing, shipping, payment, consent, draftReady]);
+
+  const { acceptDataProcessing } = consent;
+
+  const handleConsentChange = useCallback((next: CheckoutConsentData) => {
+    setConsent(next);
+    if (next.acceptDataProcessing) {
+      setPersonalError((prev) => (prev === CONSENT_REQUIRED_MESSAGE ? null : prev));
+    }
+  }, []);
+
+  const goToConsent = useCallback(() => {
+    setStepOpen(1);
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById(CHECKOUT_CONSENT_ID);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target?.querySelector("input")?.focus({ preventScroll: true });
+    });
+  }, []);
 
   const handlePersonalSubmit = useCallback(() => {
-    const err = validatePersonal(personal);
+    const err = validatePersonal(personal) ?? validateCheckoutConsent(consent);
     setPersonalError(err);
     if (!err) setStepOpen(2);
-  }, [personal]);
+  }, [personal, consent]);
 
   const handleBillingSubmit = useCallback(() => {
     const err = validateBilling(billing);
@@ -263,7 +289,9 @@ export function CheckoutContent() {
   }, [billing, shipping, destinationDane]);
 
   useEffect(() => {
-    if (!isHydrated || items.length === 0 || !shippingReady) {
+    // The quote carries the document number, so it waits for consent.
+    if (!isHydrated || items.length === 0 || !shippingReady || !acceptDataProcessing) {
+      quoteRequestId.current += 1;
       setShippingQuote(null);
       setQuoteError(null);
       setQuoting(false);
@@ -317,6 +345,7 @@ export function CheckoutContent() {
     isHydrated,
     items,
     shippingReady,
+    acceptDataProcessing,
     destinationDane,
     isAuthenticated,
     personal.tipoDocumento,
@@ -325,7 +354,7 @@ export function CheckoutContent() {
   ]);
 
   const handleConfirm = useCallback(async () => {
-    const pErr = validatePersonal(personal);
+    const pErr = validatePersonal(personal) ?? validateCheckoutConsent(consent);
     const bErr = validateBilling(billing);
     const sErr = validateShipping(shipping);
     const payErr = validatePayment(payment);
@@ -361,6 +390,7 @@ export function CheckoutContent() {
 
     setSubmitting(true);
     setPaymentError(null);
+    setConsentOutdated(false);
     try {
       const resolved = resolveCheckoutSubmission(personal, billing, shipping);
       const acceptedTotalPesos =
@@ -372,6 +402,13 @@ export function CheckoutContent() {
         shipping: resolved.shipping,
         quoteId: shippingQuote.quoteId,
         acceptedTotalPesos,
+        consent: buildConsentPayload(
+          {
+            dataProcessing: consent.acceptDataProcessing,
+            marketing: resolved.customer.recibirNovedades,
+          },
+          payment.acceptTerms,
+        ),
         items: items.map((item) => ({
           productId: item.productId,
           nombre: item.nombre,
@@ -418,7 +455,12 @@ export function CheckoutContent() {
         setShippingQuote(null);
         setQuoteVersion((version) => version + 1);
         setPaymentError("Actualizamos la cotización. Revisa el total y confirma de nuevo.");
+      } else if (code === "CONSENT_REQUIRED") {
+        setConsent(EMPTY_CHECKOUT_CONSENT);
+        setPersonalError(message);
+        goToConsent();
       } else {
+        setConsentOutdated(isConsentOutdated(e));
         setPaymentError(message);
       }
       setSubmitting(false);
@@ -428,6 +470,8 @@ export function CheckoutContent() {
     billing,
     shipping,
     payment,
+    consent,
+    goToConsent,
     items,
     quoting,
     shippingQuote,
@@ -468,6 +512,7 @@ export function CheckoutContent() {
   const shippingWaived = shippingQuote?.shippingWaived === true;
   const total =
     shippingQuote?.totalPesos ?? displaySubtotal - discountPesos + ivaPesos + shippingCostPesos;
+  const quoteBlocked = shippingReady && !acceptDataProcessing;
 
   return (
     <div className="space-y-8">
@@ -486,8 +531,11 @@ export function CheckoutContent() {
             {stepOpen === 1 && (
               <CheckoutIdentityForm
                 value={personal}
+                consent={consent}
+                accountEmail={user?.email}
                 error={personalError}
                 onChange={setPersonal}
+                onConsentChange={handleConsentChange}
                 onSubmit={handlePersonalSubmit}
               />
             )}
@@ -500,6 +548,9 @@ export function CheckoutContent() {
               muted={stepOpen !== 2}
               onToggle={() => setStepOpen((s) => (s === 2 ? 0 : 2))}
             />
+            {stepOpen === 2 && quoteBlocked && (
+              <CheckoutConsentNotice onGoToConsent={goToConsent} className="mx-5 mb-3" />
+            )}
             {stepOpen === 2 && (
               <CheckoutBillingForm
                 value={billing}
@@ -518,6 +569,9 @@ export function CheckoutContent() {
               muted={stepOpen !== 3}
               onToggle={() => setStepOpen((s) => (s === 3 ? 0 : 3))}
             />
+            {stepOpen === 3 && quoteBlocked && (
+              <CheckoutConsentNotice onGoToConsent={goToConsent} className="mx-5 mb-3" />
+            )}
             {stepOpen === 3 && (
               <CheckoutShippingForm
                 value={shipping}
@@ -539,9 +593,16 @@ export function CheckoutContent() {
             {stepOpen === 4 && (
               <CheckoutPaymentStep
                 error={paymentError}
+                needsReload={consentOutdated}
+                notice={
+                  acceptDataProcessing ? null : (
+                    <CheckoutConsentNotice onGoToConsent={goToConsent} className="mt-4" />
+                  )
+                }
                 submitting={submitting}
                 disabled={
                   items.length === 0 ||
+                  !acceptDataProcessing ||
                   quoting ||
                   !shippingQuote ||
                   Boolean(quoteError)
@@ -585,11 +646,25 @@ export function CheckoutContent() {
                       ? shippingWaived
                         ? "Gratis"
                         : `$ ${shippingCostPesos.toLocaleString("es-CO")}`
-                      : shippingReady
+                      : quoteBlocked
+                        ? "Pendiente"
+                        : shippingReady
                         ? "—"
                         : "Completa la entrega"}
                 </span>
               </div>
+              {quoteBlocked && (
+                <p className="text-xs text-amber-800">
+                  Autoriza el tratamiento de tus datos para cotizar el envío.{" "}
+                  <button
+                    type="button"
+                    onClick={goToConsent}
+                    className="font-medium underline underline-offset-2"
+                  >
+                    {stepOpen === 1 ? "Ver autorización" : "Ir al paso 1"}
+                  </button>
+                </p>
+              )}
               {quoteError && (
                 <p className="text-xs text-red-600">{quoteError}</p>
               )}

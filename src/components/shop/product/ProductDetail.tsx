@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Minus, Plus } from "lucide-react";
@@ -215,6 +215,56 @@ function variantToDetail(
   };
 }
 
+function availableMeasures(
+  product: ProductDetailData,
+  variantes?: ProductVariantOption[],
+): ShopMeasure[] {
+  const fromGroup = variantes?.length ? measuresFromVariants(variantes) : [];
+  return fromGroup.length ? fromGroup : measuresFromProduct(product);
+}
+
+function validMeasure(measure: ShopMeasure, available: ShopMeasure[]): ShopMeasure {
+  if (available.length === 0 || available.includes(measure)) return measure;
+  return available[0];
+}
+
+type ProductSelection = {
+  variantIndex: number;
+  selectedColor: string | null;
+  measure: ShopMeasure;
+};
+
+const DEFAULT_SELECTION: ProductSelection = {
+  variantIndex: 0,
+  selectedColor: null,
+  measure: "metro",
+};
+
+/** Values the new product does not define are carried over from `previous`. */
+function resolveInitialSelection(
+  product: ProductDetailData,
+  variantes: ProductVariantOption[] | undefined,
+  previous: ProductSelection = DEFAULT_SELECTION,
+): ProductSelection {
+  const available = availableMeasures(product, variantes);
+
+  if (!variantes?.length) {
+    const fromUnit = unitToMeasure(product.unidadMedida);
+    return { ...previous, measure: validMeasure(fromUnit ?? previous.measure, available) };
+  }
+
+  const i = variantes.findIndex((v) => v.mongoId === product.id);
+  const baseIndex = i >= 0 ? i : 0;
+  const winnerIndex = resolveWinningIndexForVariant(variantes, baseIndex);
+  const winner = variantes[winnerIndex];
+  const winnerMeasure = unitToMeasure(winner?.unidadMedida);
+  return {
+    variantIndex: winnerIndex,
+    selectedColor: winner?.colorLabel?.trim() || null,
+    measure: validMeasure(winnerMeasure ?? previous.measure, available),
+  };
+}
+
 export function ProductDetail({
   product,
   relatedProducts = [],
@@ -225,24 +275,35 @@ export function ProductDetail({
 }: Props) {
   const { addItem } = useCart();
   const router = useRouter();
-  const [measure, setMeasure] = useState<ShopMeasure>("metro");
+  const [initialSelection] = useState(() => resolveInitialSelection(product, variantes));
+  const [storedMeasure, setMeasure] = useState<ShopMeasure>(initialSelection.measure);
   const [quantity, setQuantity] = useState(0);
-  const [selectedColor, setSelectedColor] = useState<string | null>(null);
-  const [variantIndex, setVariantIndex] = useState(0);
+  const [selectedColor, setSelectedColor] = useState<string | null>(
+    initialSelection.selectedColor,
+  );
+  const [variantIndex, setVariantIndex] = useState(initialSelection.variantIndex);
 
   const hasVariantes = Boolean(variantes && variantes.length > 0);
 
-  useEffect(() => {
-    if (!hasVariantes || !variantes) return;
-    const i = variantes.findIndex((v) => v.mongoId === product.id);
-    const baseIndex = i >= 0 ? i : 0;
-    const winnerIndex = resolveWinningIndexForVariant(variantes, baseIndex);
-    setVariantIndex(winnerIndex);
-    const winner = variantes[winnerIndex];
-    setSelectedColor(winner?.colorLabel?.trim() || null);
-    const winnerMeasure = unitToMeasure(winner?.unidadMedida);
-    if (winnerMeasure) setMeasure(winnerMeasure);
-  }, [product.id, hasVariantes, variantesGroupId]);
+  const selectionKey = JSON.stringify([
+    product.id,
+    hasVariantes,
+    variantesGroupId,
+    hasVariantes ? null : product.unidadMedida,
+  ]);
+  const [prevSelectionKey, setPrevSelectionKey] = useState(selectionKey);
+  const isResettingSelection = selectionKey !== prevSelectionKey;
+  if (isResettingSelection) {
+    const next = resolveInitialSelection(product, variantes, {
+      variantIndex,
+      selectedColor,
+      measure: storedMeasure,
+    });
+    setPrevSelectionKey(selectionKey);
+    setVariantIndex(next.variantIndex);
+    setSelectedColor(next.selectedColor);
+    setMeasure(next.measure);
+  }
 
   const activeVariant = useMemo(() => {
     if (!hasVariantes || !variantes?.length) return null;
@@ -269,25 +330,20 @@ export function ProductDetail({
     return product;
   }, [activeVariant, product, groupImageUrls]);
 
+  const measureIds = useMemo(
+    () => availableMeasures(product, variantes),
+    [variantes, product],
+  );
+
   const measureOptions: MeasureOption[] = useMemo(() => {
-    const fromGroup =
-      hasVariantes && variantes?.length ? measuresFromVariants(variantes) : [];
-    const ids = fromGroup.length ? fromGroup : measuresFromProduct(product);
     const labels: Record<ShopMeasure, string> = { metro: "Metro", peso: "Peso" };
-    return ids.map((id) => ({ id, label: labels[id] }));
-  }, [hasVariantes, variantes, product]);
+    return measureIds.map((id) => ({ id, label: labels[id] }));
+  }, [measureIds]);
 
-  useEffect(() => {
-    if (measureOptions.length === 0) return;
-    if (!measureOptions.some((opt) => opt.id === measure)) {
-      setMeasure(measureOptions[0].id);
-    }
-  }, [measureOptions, measure]);
-
-  useEffect(() => {
-    const fromUnit = unitToMeasure(product.unidadMedida);
-    if (!hasVariantes && fromUnit) setMeasure(fromUnit);
-  }, [hasVariantes, product.id, product.unidadMedida]);
+  const measure = validMeasure(storedMeasure, measureIds);
+  if (!isResettingSelection && measure !== storedMeasure) {
+    setMeasure(measure);
+  }
 
   const heading = tituloVitrina ?? displayProduct.nombre;
   const colorSwatches = useMemo(() => {
@@ -335,9 +391,12 @@ export function ProductDetail({
 
   const canPurchase = quantity > 0;
 
-  useEffect(() => {
+  const quantityKey = JSON.stringify([stockMax, measure, displayProduct.id]);
+  const [prevQuantityKey, setPrevQuantityKey] = useState(quantityKey);
+  if (!isResettingSelection && quantityKey !== prevQuantityKey) {
+    setPrevQuantityKey(quantityKey);
     setQuantity((current) => clampQuantity(current, stockMax));
-  }, [stockMax, measure, displayProduct.id]);
+  }
 
   function handleMeasureChange(next: ShopMeasure) {
     setMeasure(next);

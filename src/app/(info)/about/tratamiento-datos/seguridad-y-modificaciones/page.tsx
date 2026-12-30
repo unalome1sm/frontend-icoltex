@@ -19,6 +19,13 @@ export default function TratamientoDatosSeguridadYModificacionesPage() {
           normativo. En caso de cambios sustanciales, se dará a conocer la
           última versión a través de medios físicos o electrónicos.
         </p>
+        <p>
+          Los cambios sustanciales relacionados con la identificación del Responsable o con la
+          finalidad del tratamiento se comunicarán a los titulares de manera oportuna y
+          eficiente, antes o a más tardar al momento de implementar las nuevas políticas. Cuando
+          cambie la finalidad, se solicitará una nueva autorización. Cada versión publicada en la
+          tienda en línea se identifica con un número de versión.
+        </p>
       </div>
     </article>
   );

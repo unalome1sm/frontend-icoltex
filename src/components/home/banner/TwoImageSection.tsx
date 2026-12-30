@@ -26,7 +26,10 @@ function PanelMedia({ src }: { src: string }) {
   if (isProbablyVideoUrl(src)) {
     return <BannerVideo src={src} />;
   }
-  return <img src={src} alt="" className="h-full w-full object-cover" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- arbitrary image origins and existing layout
+    <img src={src} alt="" className="h-full w-full object-cover" />
+  );
 }
 
 const panelCtaClassName =

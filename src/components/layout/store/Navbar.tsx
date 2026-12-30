@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Menu, ShoppingBag, X } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,15 +27,21 @@ const NAV_LOGO_MOBILE_SRC = "/icons/LOGOS-03.svg";
 const NAV_CATEGORY_TYPE =
   "text-[14px] font-normal leading-none tracking-normal text-slate-900";
 
+/** Isolated so reading search params does not opt the navbar out of prerendering. */
+function NavSearchParamsObserver({ onChange }: { onChange: (search: string) => void }) {
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    onChange(search);
+  }, [search, onChange]);
+  return null;
+}
+
 export function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
   const { openAuth } = useAuthSidebar();
   const { isAuthenticated } = useAuth();
   const [search, setSearch] = useState("");
-  useEffect(() => {
-    setSearch(typeof window !== "undefined" ? window.location.search : "");
-  }, [pathname]);
   const lineaParam = useMemo(
     () => (search ? new URLSearchParams(search).get("linea") : null),
     [search],
@@ -101,9 +107,18 @@ export function Navbar() {
     };
   }, []);
 
+  const locationKey = `${pathname}?${search}`;
+  const [prevLocationKey, setPrevLocationKey] = useState(locationKey);
+  if (locationKey !== prevLocationKey) {
+    setPrevLocationKey(locationKey);
+    setOpenMenuId(null);
+    setMobileOpen(false);
+    setMobileExpandedId(null);
+  }
+
   useEffect(() => {
-    closeMenus();
-  }, [pathname, search, closeMenus]);
+    cancelCloseDesktopMenu();
+  }, [locationKey, cancelCloseDesktopMenu]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -132,6 +147,9 @@ export function Navbar() {
       onMouseEnter={cancelCloseDesktopMenu}
       onMouseLeave={scheduleCloseDesktopMenu}
     >
+      <Suspense fallback={null}>
+        <NavSearchParamsObserver onChange={setSearch} />
+      </Suspense>
       <div className="relative flex w-full items-center justify-between gap-3 overflow-visible px-4 py-4 sm:gap-4 sm:px-6 lg:px-8">
         {/* Izquierda: hamburger (móvil) + logo (desktop) */}
         <div className="flex min-w-9 shrink-0 items-center justify-start lg:min-w-0">

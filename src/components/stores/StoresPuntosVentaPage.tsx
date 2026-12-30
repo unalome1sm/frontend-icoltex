@@ -109,13 +109,43 @@ function VideoGuideModal({
   );
 }
 
+type StoreSelection = { city: string; storeId: string | null };
+
+function storesForCity(city: string): Store[] {
+  if (!city) return STORES;
+  return STORES.filter((s) => s.city === city);
+}
+
+function resolveStore(stores: Store[], storeId: string | null): Store | null {
+  if (storeId) {
+    return stores.find((s) => s.id === storeId) ?? stores[0] ?? null;
+  }
+  return stores[0] ?? null;
+}
+
+function selectionFromParams(
+  cityParam: string,
+  storeParam: string,
+  current: StoreSelection = { city: "", storeId: null },
+): StoreSelection {
+  const city =
+    cityParam && CITY_FILTERS.some((c) => c.value === cityParam) ? cityParam : current.city;
+  const stores = storesForCity(city);
+  const storeFromUrl = storeParam
+    ? stores.find((s) => s.id === storeParam && (!cityParam || s.city === cityParam))
+    : undefined;
+  return { city, storeId: (storeFromUrl ?? resolveStore(stores, current.storeId))?.id ?? null };
+}
+
 export function StoresPuntosVentaPage() {
   const searchParams = useSearchParams();
   const cityParam = searchParams.get("ciudad") ?? "";
   const storeParam = searchParams.get("tienda") ?? "";
 
-  const [selectedCity, setSelectedCity] = useState("");
-  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<StoreSelection>(() =>
+    selectionFromParams(cityParam, storeParam),
+  );
+  const { city: selectedCity, storeId: selectedStoreId } = selection;
   const [videoOpen, setVideoOpen] = useState(false);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -153,23 +183,28 @@ export function StoresPuntosVentaPage() {
     );
   }, []);
 
-  useEffect(() => {
-    if (cityParam && CITY_FILTERS.some((c) => c.value === cityParam)) {
-      setSelectedCity(cityParam);
-    }
-  }, [cityParam]);
+  // The URL only sets the selection when it changes; clicks are free afterwards.
+  const paramsKey = JSON.stringify([cityParam, storeParam]);
+  const [prevParamsKey, setPrevParamsKey] = useState(paramsKey);
+  if (paramsKey !== prevParamsKey) {
+    setPrevParamsKey(paramsKey);
+    setSelection(selectionFromParams(cityParam, storeParam, selection));
+  }
 
-  const filteredStores = useMemo(() => {
-    if (!selectedCity) return STORES;
-    return STORES.filter((s) => s.city === selectedCity);
-  }, [selectedCity]);
+  const filteredStores = useMemo(() => storesForCity(selectedCity), [selectedCity]);
 
-  const selectedStore = useMemo(() => {
-    if (selectedStoreId) {
-      return filteredStores.find((s) => s.id === selectedStoreId) ?? filteredStores[0] ?? null;
-    }
-    return filteredStores[0] ?? null;
-  }, [filteredStores, selectedStoreId]);
+  const selectedStore = useMemo(
+    () => resolveStore(filteredStores, selectedStoreId),
+    [filteredStores, selectedStoreId],
+  );
+
+  function selectCity(city: string) {
+    setSelection({ city, storeId: resolveStore(storesForCity(city), selectedStoreId)?.id ?? null });
+  }
+
+  function selectStore(storeId: string) {
+    setSelection({ city: selectedCity, storeId });
+  }
 
   /** Estable entre renders: evita reiniciar geocoding en StoresMap */
   const mapStores = useMemo(
@@ -177,45 +212,26 @@ export function StoresPuntosVentaPage() {
     [selectedStore],
   );
 
+  const bannerUrl = selectedStore?.bannerUrl;
+  const bannerDesktopUrl = selectedStore?.bannerDesktopUrl ?? bannerUrl;
+
   const heroImageMobile = useMemo(() => {
-    if (!selectedStore?.bannerUrl) return "";
-    return getImageDisplayUrl(toDirectImageUrl(selectedStore.bannerUrl));
-  }, [selectedStore?.bannerUrl]);
+    if (!bannerUrl) return "";
+    return getImageDisplayUrl(toDirectImageUrl(bannerUrl));
+  }, [bannerUrl]);
 
   const heroImageDesktop = useMemo(() => {
-    const url = selectedStore?.bannerDesktopUrl ?? selectedStore?.bannerUrl;
-    if (!url) return "";
-    return getImageDisplayUrl(toDirectImageUrl(url));
-  }, [selectedStore?.bannerDesktopUrl, selectedStore?.bannerUrl]);
+    if (!bannerDesktopUrl) return "";
+    return getImageDisplayUrl(toDirectImageUrl(bannerDesktopUrl));
+  }, [bannerDesktopUrl]);
 
-  useEffect(() => {
-    if (filteredStores.length === 0) {
-      setSelectedStoreId(null);
-      return;
-    }
-
-    const storeFromUrl =
-      storeParam &&
-      filteredStores.find(
-        (s) => s.id === storeParam && (!cityParam || s.city === cityParam),
-      );
-
-    if (storeFromUrl) {
-      if (selectedStoreId !== storeFromUrl.id) {
-        setSelectedStoreId(storeFromUrl.id);
-      }
-      return;
-    }
-
-    if (!selectedStoreId || !filteredStores.some((s) => s.id === selectedStoreId)) {
-      setSelectedStoreId(filteredStores[0].id);
-    }
-  }, [filteredStores, selectedStoreId, storeParam, cityParam]);
-
-  useEffect(() => {
+  const activeStoreId = selectedStore?.id ?? null;
+  const [prevActiveStoreId, setPrevActiveStoreId] = useState(activeStoreId);
+  if (activeStoreId !== prevActiveStoreId) {
+    setPrevActiveStoreId(activeStoreId);
     setVideoOpen(false);
     setRouteError(null);
-  }, [selectedStore?.id]);
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -244,7 +260,7 @@ export function StoresPuntosVentaPage() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setSelectedCity("")}
+            onClick={() => selectCity("")}
             className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
               selectedCity === ""
                 ? "border-red-600 bg-red-600 text-white"
@@ -257,7 +273,7 @@ export function StoresPuntosVentaPage() {
             <button
               key={city.value}
               type="button"
-              onClick={() => setSelectedCity(city.value)}
+              onClick={() => selectCity(city.value)}
               className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
                 selectedCity === city.value
                   ? "border-red-600 bg-red-600 text-white"
@@ -276,7 +292,7 @@ export function StoresPuntosVentaPage() {
               <button
                 key={store.id}
                 type="button"
-                onClick={() => setSelectedStoreId(store.id)}
+                onClick={() => selectStore(store.id)}
                 className={`rounded-full border px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
                   selectedStore?.id === store.id
                     ? "border-slate-900 bg-slate-900 text-white"

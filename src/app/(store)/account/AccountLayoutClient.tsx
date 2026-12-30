@@ -20,7 +20,6 @@ export function AccountLayoutClient({
     const token = localStorage.getItem('icoltex_token');
     if (!token) {
       router.replace('/login');
-      setChecking(false);
       return;
     }
     fetch(getApiUrl('/api/auth/me'), {

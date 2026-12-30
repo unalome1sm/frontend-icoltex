@@ -17,13 +17,11 @@ export function AdminLayoutClient({
 
   useEffect(() => {
     if (pathname === '/admin/login') {
-      setChecking(false);
       return;
     }
     const token = localStorage.getItem('icoltex_token');
     if (!token) {
       router.replace('/admin/login');
-      setChecking(false);
       return;
     }
     fetch(getApiUrl('/api/auth/me'), {

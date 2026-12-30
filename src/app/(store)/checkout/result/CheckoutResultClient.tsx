@@ -74,8 +74,10 @@ export function CheckoutResultClient() {
     void load();
   }, [load]);
 
+  const orderStatus = order?.status;
+
   useEffect(() => {
-    if (!reference || !order || order.status !== "PENDING") return;
+    if (!reference || orderStatus !== "PENDING") return;
     if (pollsRef.current >= MAX_POLLS) return;
 
     const id = window.setInterval(() => {
@@ -87,7 +89,7 @@ export function CheckoutResultClient() {
     }, POLL_MS);
 
     return () => window.clearInterval(id);
-  }, [reference, order?.status, load]);
+  }, [reference, orderStatus, load]);
 
   if (loading && !order) {
     return (

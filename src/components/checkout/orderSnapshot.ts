@@ -6,9 +6,17 @@ import {
   isTaxRegime,
   requiresVerificationDigit,
 } from "@/lib/checkout";
+import {
+  CONSENT_REQUIRED_MESSAGE,
+  PRIVACY_POLICY_VERSION,
+  PURCHASE_TERMS_VERSION,
+} from "@/lib/privacy";
 
 export const CHECKOUT_DRAFT_KEY = "icoltex_checkout_draft";
 export const LAST_ORDER_KEY = "icoltex_last_order";
+
+/** Choices saved under another version are discarded. */
+const CHECKOUT_DRAFT_VERSION = `2:${PRIVACY_POLICY_VERSION}:${PURCHASE_TERMS_VERSION}`;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -57,7 +65,13 @@ export type PaymentData = {
   acceptTerms: boolean;
 };
 
+export type CheckoutConsentData = {
+  acceptDataProcessing: boolean;
+};
+
 export type CheckoutDraft = {
+  version?: string;
+  consent?: CheckoutConsentData;
   personal: PersonalData;
   billing: BillingData;
   shipping: ShippingData;
@@ -123,7 +137,7 @@ export const EMPTY_PERSONAL: PersonalData = {
   emailCarteraIgual: true,
   emailFacturacion: "",
   emailFacturacionIgual: true,
-  recibirNovedades: true,
+  recibirNovedades: false,
 };
 
 export const EMPTY_BILLING: BillingData = {
@@ -149,12 +163,23 @@ export const EMPTY_PAYMENT: PaymentData = {
   acceptTerms: false,
 };
 
+export const EMPTY_CHECKOUT_CONSENT: CheckoutConsentData = {
+  acceptDataProcessing: false,
+};
+
 export function loadCheckoutDraft(): CheckoutDraft | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as CheckoutDraft;
+    const draft = JSON.parse(raw) as CheckoutDraft;
+    if (draft.version === CHECKOUT_DRAFT_VERSION) return draft;
+    return {
+      ...draft,
+      consent: EMPTY_CHECKOUT_CONSENT,
+      personal: { ...draft.personal, recibirNovedades: false },
+      payment: { ...draft.payment, acceptTerms: false },
+    };
   } catch {
     return null;
   }
@@ -163,7 +188,10 @@ export function loadCheckoutDraft(): CheckoutDraft | null {
 export function saveCheckoutDraft(draft: CheckoutDraft) {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+    sessionStorage.setItem(
+      CHECKOUT_DRAFT_KEY,
+      JSON.stringify({ ...draft, version: CHECKOUT_DRAFT_VERSION }),
+    );
   } catch {
     // ignore
   }
@@ -234,6 +262,10 @@ export function validatePersonal(data: PersonalData): string | null {
   return null;
 }
 
+export function validateCheckoutConsent(data: CheckoutConsentData): string | null {
+  return data.acceptDataProcessing ? null : CONSENT_REQUIRED_MESSAGE;
+}
+
 export function validateBilling(data: BillingData): string | null {
   return validateAddress(data, "facturación");
 }
@@ -263,7 +295,7 @@ function validateAddress(
 
 export function validatePayment(data: PaymentData): string | null {
   if (!data.acceptTerms) {
-    return "Debes aceptar los términos y condiciones para continuar.";
+    return "Debes aceptar las condiciones de compra para continuar.";
   }
   return null;
 }

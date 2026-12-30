@@ -69,17 +69,12 @@ export function BannerCarousel({ single = false }: BannerCarouselProps) {
 
   const slides = useMemo(() => buildSlides(videoSrcs, single), [videoSrcs, single]);
 
-  const [index, setIndex] = useState(0);
+  const [storedIndex, setIndex] = useState(0);
   const [direction, setDirection] = useState<"next" | "prev">("next");
+  // Removing a broken video can leave the stored index out of range.
+  const index = storedIndex >= slides.length ? 0 : storedIndex;
   const current = slides[index];
   const showControls = slides.length > 1;
-
-  useEffect(() => {
-    setIndex((i) => {
-      if (slides.length === 0) return 0;
-      return i >= slides.length ? 0 : i;
-    });
-  }, [slides.length]);
 
   const goTo = useCallback((nextIndex: number, dir: "next" | "prev") => {
     setDirection(dir);

@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-const EMPTY_DEPS: [] = [];
 import { getApiUrl, getAuthHeaders } from '@/lib/api';
 
 const MIN_PASSWORD = 8;
@@ -37,6 +36,21 @@ type Pagination = {
 
 type ModalMode = 'password' | 'promote';
 
+async function requestUsers(
+  page: number,
+  activo: string,
+): Promise<{ users: User[]; pagination: Pagination | null }> {
+  const params = new URLSearchParams({ page: String(page), limit: '50' });
+  if (activo) params.set('activo', activo);
+  const res = await fetch(getApiUrl(`/api/users?${params}`), {
+    credentials: 'include',
+    headers: getAuthHeaders(),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return { users: data.users || [], pagination: data.pagination || null };
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -51,29 +65,25 @@ export default function AdminUsersPage() {
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  function fetchUsers(page = 1, activoOverride?: string) {
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams({ page: String(page), limit: '50' });
-    const act = activoOverride ?? activoFilter;
-    if (act) params.set('activo', act);
-    fetch(getApiUrl(`/api/users?${params}`), {
-      credentials: 'include',
-      headers: getAuthHeaders(),
-    })
-      .then((res) => res.json())
+  const loadUsers = useCallback((page: number, activo: string) => {
+    requestUsers(page, activo)
       .then((data) => {
-        if (data.error) throw new Error(data.error);
-        setUsers(data.users || []);
-        setPagination(data.pagination || null);
+        setUsers(data.users);
+        setPagination(data.pagination);
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Error al cargar usuarios'))
       .finally(() => setLoading(false));
+  }, []);
+
+  function fetchUsers(page = 1, activoOverride?: string) {
+    setLoading(true);
+    setError('');
+    loadUsers(page, activoOverride ?? activoFilter);
   }
 
   useEffect(() => {
-    fetchUsers(1);
-  }, EMPTY_DEPS);
+    loadUsers(1, '');
+  }, [loadUsers]);
 
   function openModal(user: User, mode: ModalMode) {
     setModalUser(user);

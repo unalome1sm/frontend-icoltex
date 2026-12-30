@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   navMegaMenuHref,
   previewImageForLinea,
@@ -39,9 +39,12 @@ export function NavMegaMenu({
   const linePreview = previewImageForLinea(meta, linea);
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(linePreview);
 
-  useEffect(() => {
-    setPreviewUrl(previewImageForLinea(meta, linea));
-  }, [meta, linea, item.id]);
+  const previewKey = JSON.stringify([item.id, linea, Boolean(meta), linePreview ?? null]);
+  const [prevPreviewKey, setPrevPreviewKey] = useState(previewKey);
+  if (previewKey !== prevPreviewKey) {
+    setPrevPreviewKey(previewKey);
+    setPreviewUrl(linePreview);
+  }
 
   const resolvedImage = previewUrl ? resolveMenuImageSrc(previewUrl) : undefined;
 

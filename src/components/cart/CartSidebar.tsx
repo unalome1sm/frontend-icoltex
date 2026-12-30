@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { X, Minus, Plus, ChevronDown, Trash2 } from "lucide-react";
@@ -114,51 +114,65 @@ function CartLineItem({ item, onRemove, onUpdateQuantity }: {
   );
 }
 
+type SuggestionRequest = { id: number; excludeIds: string[] };
+
+async function fetchRandomSuggestion(excludeIds: string[]): Promise<ProductCardData | null> {
+  const res = await fetch(getApiUrl("/api/products?limit=30"));
+  const data: { products?: ProductResponse[]; error?: string } = await res.json();
+  if (data.error) throw new Error(data.error);
+  const list = data.products ?? [];
+  const available = list.filter((p) => !excludeIds.includes(p._id));
+  if (available.length === 0) return null;
+  const picked = available[Math.floor(Math.random() * available.length)];
+  return toProductCardData(picked);
+}
+
 export function CartSidebar() {
   const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, addItem } = useCart();
-  const [suggestedProduct, setSuggestedProduct] = useState<ProductCardData | null>(null);
-  const [suggestedLoading, setSuggestedLoading] = useState(false);
+  const [suggestionRequest, setSuggestionRequest] = useState<SuggestionRequest | null>(null);
+  const [suggestion, setSuggestion] = useState<{
+    requestId: number;
+    product: ProductCardData | null;
+  }>({ requestId: 0, product: null });
   const [suggestedMeasure, setSuggestedMeasure] = useState<CartItem["measure"]>("metro");
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
 
-  const fetchRandomSuggestion = useCallback((excludeIds: string[]) => {
-    setSuggestedLoading(true);
-    fetch(getApiUrl("/api/products?limit=30"))
-      .then((res) => res.json())
-      .then((data: { products?: ProductResponse[]; error?: string }) => {
-        if (data.error) throw new Error(data.error);
-        const list = data.products ?? [];
-        const available = list.filter((p) => !excludeIds.includes(p._id));
-        if (available.length === 0) {
-          setSuggestedProduct(null);
-          return;
-        }
-        const picked = available[Math.floor(Math.random() * available.length)];
-        setSuggestedProduct(toProductCardData(picked));
-      })
-      .catch(() => setSuggestedProduct(null))
-      .finally(() => setSuggestedLoading(false));
-  }, []);
+  const suggestedProduct = suggestion.product;
+  const suggestedLoading =
+    suggestionRequest !== null && suggestion.requestId !== suggestionRequest.id;
 
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-      const cartIds = items.map((i) => i.productId);
-      fetchRandomSuggestion(cartIds);
-    } else {
-      document.body.style.overflow = "";
-    }
+    document.body.style.overflow = isOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [isOpen, fetchRandomSuggestion]); // eslint-disable-line react-hooks/exhaustive-deps -- only run when isOpen changes
+  }, [isOpen]);
+
+  // One request when the cart opens and one when the suggestion enters the cart.
+  const suggestionInCart =
+    isOpen &&
+    !suggestedLoading &&
+    suggestedProduct !== null &&
+    items.some((i) => i.productId === suggestedProduct.id);
+  if (isOpen !== prevIsOpen) setPrevIsOpen(isOpen);
+  if ((isOpen && !prevIsOpen) || suggestionInCart) {
+    setSuggestionRequest({
+      id: (suggestionRequest?.id ?? 0) + 1,
+      excludeIds: items.map((i) => i.productId),
+    });
+  }
 
   useEffect(() => {
-    if (!isOpen) return;
-    const cartIds = items.map((i) => i.productId);
-    if (suggestedProduct && cartIds.includes(suggestedProduct.id)) {
-      fetchRandomSuggestion(cartIds);
-    }
-  }, [items, isOpen, suggestedProduct, fetchRandomSuggestion]);
+    if (!suggestionRequest) return;
+    let cancelled = false;
+    const settle = (product: ProductCardData | null) => {
+      if (!cancelled) setSuggestion({ requestId: suggestionRequest.id, product });
+    };
+    fetchRandomSuggestion(suggestionRequest.excludeIds).then(settle, () => settle(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [suggestionRequest]);
 
   function handleAddSuggestion() {
     if (!suggestedProduct) return;
@@ -172,8 +186,6 @@ export function CartSidebar() {
       measure: suggestedMeasure,
       color,
     });
-    const excludeIds = [...items.map((i) => i.productId), suggestedProduct.id];
-    fetchRandomSuggestion(excludeIds);
   }
 
   return (
@@ -195,6 +207,7 @@ export function CartSidebar() {
           transform: isOpen ? "translateX(0)" : "translateX(100%)",
           transition: "transform 0.45s cubic-bezier(0.32, 0.72, 0, 1)",
         }}
+        role="dialog"
         aria-modal
         aria-label="Mi bolsa"
         aria-hidden={!isOpen}
